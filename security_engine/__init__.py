@@ -1,0 +1,1 @@
+"""AgentShield security engine — detection and document processing (no web stack)."""
