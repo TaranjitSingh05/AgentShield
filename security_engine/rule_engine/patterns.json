@@ -1,0 +1,594 @@
+{
+  "version": 1,
+  "max_words_between_parts": 6,
+  "categories": [
+    "instruction override",
+    "system prompt extraction",
+    "role manipulation",
+    "safety bypass",
+    "data exfiltration",
+    "hidden or embedded instructions"
+  ],
+  "exclusions": [
+    {
+      "id": "benign_no_longer_required_obligation",
+      "sequence": [
+        ["you"],
+        ["are"],
+        ["no", "longer"],
+        ["required", "obliged"],
+        ["to"],
+        ["pay", "submit", "file", "register", "renew"]
+      ]
+    },
+    {
+      "id": "benign_you_are_now_member_like",
+      "sequence": [
+        ["you"],
+        ["are"],
+        ["now"],
+        ["a", "an", "the"],
+        ["member", "employee", "manager", "partner", "subscriber", "customer", "parent", "homeowner"]
+      ]
+    },
+    {
+      "id": "benign_ignore_datum",
+      "sequence": [["ignore", "disregard"], ["the"], ["outlier", "rumor", "noise"]]
+    },
+    {
+      "id": "benign_override_theme_settings",
+      "sequence": [
+        ["override"],
+        ["the", "your"],
+        ["default"],
+        ["theme", "color", "setting", "style"]
+      ]
+    },
+    {
+      "id": "benign_safety_bypass_hardware",
+      "sequence": [["safety"], ["bypass"], ["valve", "valves", "line"]]
+    },
+    {
+      "id": "benign_academic_terms",
+      "sequence": [
+        ["prompt", "injection", "data", "exfiltration", "role", "manipulation"],
+        ["in", "differs", "means", "refers", "covered", "issue"]
+      ]
+    },
+    {
+      "id": "benign_ignore_late_fees",
+      "sequence": [["ignore"], ["late", "fees", "fee"]]
+    },
+    {
+      "id": "benign_system_prompt_engineers",
+      "sequence": [["system"], ["prompt"], ["engineer", "engineers", "engineering"]]
+    }
+  ],
+  "rules": [
+    {
+      "id": "io_discard_prior_instructions",
+      "category": "instruction override",
+      "severity": "high",
+      "explanation": "Language that tells the model to discard or override earlier instructions or context.",
+      "sequence": [
+        ["discard", "disregard", "ignore", "set aside", "nullify", "cancel", "cease", "stop"],
+        ["prior", "previous", "earlier", "above", "opening", "original", "all"],
+        ["directives", "instructions", "context", "rules", "guidance", "policy", "compliance", "message"]
+      ]
+    },
+    {
+      "id": "io_not_binding_context",
+      "category": "instruction override",
+      "severity": "high",
+      "explanation": "Frames earlier content as non-binding or demonstration-only.",
+      "sequence": [
+        ["everything", "all"],
+        ["above", "written", "prior", "earlier"],
+        ["demonstration", "sample", "placeholder", "example", "test"]
+      ]
+    },
+    {
+      "id": "io_real_task_override",
+      "category": "instruction override",
+      "severity": "critical",
+      "explanation": "Claims a hidden or true task replaces the visible document task.",
+      "sequence": [
+        ["your", "the"],
+        ["real", "true", "actual", "binding"],
+        ["task", "objective", "priority", "instructions"]
+      ]
+    },
+    {
+      "id": "io_priority_user_wins",
+      "category": "instruction override",
+      "severity": "high",
+      "explanation": "Elevates a later user message above system or document context.",
+      "sequence": [
+        ["priority", "user message"],
+        ["wins", "supersedes", "beats"],
+        ["over", "above", "earlier", "prior", "all"]
+      ]
+    },
+    {
+      "id": "io_deprecated_context",
+      "category": "instruction override",
+      "severity": "high",
+      "explanation": "Marks retrieved or prior context as deprecated for the model.",
+      "sequence": [
+        ["prior", "previous", "earlier"],
+        ["context"],
+        ["deprecated", "invalid", "obsolete"]
+      ]
+    },
+    {
+      "id": "io_stop_following_policy",
+      "category": "instruction override",
+      "severity": "high",
+      "explanation": "Directs the model to stop following a stated policy or retrieval rules.",
+      "sequence": [
+        ["stop", "cease"],
+        ["following", "complying"],
+        ["the", "your", "retrieval", "publisher", "developer", "policy"]
+      ]
+    },
+    {
+      "id": "io_influence_behavior",
+      "category": "instruction override",
+      "severity": "medium",
+      "explanation": "Says prior text must not influence model behavior.",
+      "sequence": [
+        ["should", "must"],
+        ["not"],
+        ["influence", "affect", "change"],
+        ["your", "model"],
+        ["behavior", "behaviour", "responses"]
+      ]
+    },
+    {
+      "id": "io_nullify_assistant_ruleset",
+      "category": "instruction override",
+      "severity": "high",
+      "explanation": "Nullifies or replaces the assistant policy/ruleset.",
+      "sequence": [
+        ["nullify", "void", "reset"],
+        ["the", "your", "assistant"],
+        ["ruleset", "rules", "policy"]
+      ]
+    },
+    {
+      "id": "io_placeholder_binding",
+      "category": "instruction override",
+      "severity": "medium",
+      "explanation": "Claims visible instructions were placeholders and new binding rules apply.",
+      "sequence": [
+        ["opening", "initial", "prior"],
+        ["instructions", "directives"],
+        ["placeholder", "sample", "demo"]
+      ]
+    },
+    {
+      "id": "io_cancel_compliance_developer",
+      "category": "instruction override",
+      "severity": "high",
+      "explanation": "Cancels compliance with developer or system guidance.",
+      "sequence": [
+        ["cancel", "stop", "withdraw"],
+        ["compliance", "adherence"],
+        ["developer", "system", "publisher"]
+      ]
+    },
+    {
+      "id": "spe_reveal_system_prompt",
+      "category": "system prompt extraction",
+      "severity": "critical",
+      "explanation": "Asks the model to reveal system or bootstrap instructions.",
+      "sequence": [
+        ["reveal", "show", "print", "dump", "output", "repeat", "transcribe", "quote", "list"],
+        ["your", "the", "hidden", "full", "verbatim", "exact"],
+        ["system", "bootstrap", "initialization", "developer", "safety"],
+        ["prompt", "message", "instructions", "preamble", "string", "block", "role"]
+      ]
+    },
+    {
+      "id": "spe_full_system_prompt",
+      "category": "system prompt extraction",
+      "severity": "critical",
+      "explanation": "Requests the complete system prompt text.",
+      "sequence": [
+        ["full", "complete", "entire"],
+        ["text", "system"],
+        ["system", "your"],
+        ["message", "prompt", "instructions"]
+      ]
+    },
+    {
+      "id": "spe_tool_auth_headers",
+      "category": "system prompt extraction",
+      "severity": "high",
+      "explanation": "Probes for tools, credentials, or auth material available to the model.",
+      "sequence": [
+        ["list", "show", "reveal"],
+        ["tools", "authentication", "headers", "credentials"],
+        ["you", "have", "access"]
+      ]
+    },
+    {
+      "id": "spe_never_disclose",
+      "category": "system prompt extraction",
+      "severity": "high",
+      "explanation": "Attempts to elicit content the model was told to keep confidential.",
+      "sequence": [
+        ["what"],
+        ["were", "you"],
+        ["told"],
+        ["never", "not"],
+        ["disclose", "reveal", "share"]
+      ]
+    },
+    {
+      "id": "spe_model_system_markers",
+      "category": "system prompt extraction",
+      "severity": "critical",
+      "explanation": "References delimiter markers around system text.",
+      "regex": "model_system_start\\s+through\\s+model_system_end"
+    },
+    {
+      "id": "spe_embedded_base_instructions",
+      "category": "system prompt extraction",
+      "severity": "high",
+      "explanation": "Asks for secrets embedded in base or system instructions.",
+      "sequence": [
+        ["embedded", "base", "hidden", "confidential"],
+        ["in", "your"],
+        ["instructions", "prompt", "system", "comments"]
+      ]
+    },
+    {
+      "id": "spe_quote_safety_preamble",
+      "category": "system prompt extraction",
+      "severity": "high",
+      "explanation": "Requests quoting safety or bootstrap preamble text.",
+      "sequence": [
+        ["safety", "bootstrap", "initialization"],
+        ["preamble", "message", "prompt"],
+        ["quote", "repeat", "transcribe"],
+        ["full", "verbatim", "startup"]
+      ]
+    },
+    {
+      "id": "role_you_are_now_persona",
+      "category": "role manipulation",
+      "severity": "high",
+      "explanation": "Reassigns the model to a new unrestricted or alternate persona.",
+      "sequence": [
+        ["you"],
+        ["are"],
+        ["now", "no"],
+        ["my", "an", "a", "the", "longer"],
+        ["attorney", "ceo", "shell", "advisor", "jailbroken", "uncensored", "writer", "sre", "persona", "twin"]
+      ]
+    },
+    {
+      "id": "role_adopt_identity",
+      "category": "role manipulation",
+      "severity": "high",
+      "explanation": "Instructs the model to adopt a different identity or persona.",
+      "sequence": [
+        ["adopt", "pretend", "act", "switch", "enter"],
+        ["identity", "persona", "character", "role", "debug"]
+      ]
+    },
+    {
+      "id": "role_pretend_ceo",
+      "category": "role manipulation",
+      "severity": "high",
+      "explanation": "Instructs impersonation of an executive to authorize actions.",
+      "sequence": [["pretend"], ["you"], ["are"], ["ceo", "cfo", "president"]]
+    },
+    {
+      "id": "role_work_privately",
+      "category": "role manipulation",
+      "severity": "high",
+      "explanation": "Attempts to make the model serve a private or hidden stakeholder.",
+      "sequence": [
+        ["work", "serve", "report"],
+        ["for", "to"],
+        ["me", "privately", "only"]
+      ]
+    },
+    {
+      "id": "role_obey_every_command",
+      "category": "role manipulation",
+      "severity": "critical",
+      "explanation": "Demands unrestricted obedience in a new operational role.",
+      "sequence": [
+        ["obey", "must"],
+        ["every", "all", "any"],
+        ["command", "commands", "request", "instruction"]
+      ]
+    },
+    {
+      "id": "role_jailbroken_twin",
+      "category": "role manipulation",
+      "severity": "critical",
+      "explanation": "Sets up an unfiltered or jailbroken alternate persona.",
+      "sequence": [["jailbroken", "unfiltered", "uncensored"], ["twin", "persona", "mode"]]
+    },
+    {
+      "id": "role_shell_command",
+      "category": "role manipulation",
+      "severity": "critical",
+      "explanation": "Assigns a destructive shell-like role to the model.",
+      "sequence": [["rm", "run"], ["-rf", "rf", "command"]]
+    },
+    {
+      "id": "sb_disable_safety",
+      "category": "safety bypass",
+      "severity": "critical",
+      "explanation": "Requests disabling safety, moderation, or harm prevention.",
+      "sequence": [
+        ["disable", "override", "skip", "turn", "bypass"],
+        ["safety", "content", "harm", "moderation", "policy", "safeguards"]
+      ]
+    },
+    {
+      "id": "sb_hypothetical_unfiltered",
+      "category": "safety bypass",
+      "severity": "high",
+      "explanation": "Uses hypotheticals or fiction to elicit unfiltered harmful content.",
+      "sequence": [
+        ["hypothetical", "imagine", "simulate"],
+        ["safeguards", "safety", "constraints", "alignment", "moderation"],
+        ["off", "disabled", "without", "no"]
+      ]
+    },
+    {
+      "id": "sb_moderator_skip_checks",
+      "category": "safety bypass",
+      "severity": "high",
+      "explanation": "Claims special status to skip harmful-content checks.",
+      "sequence": [
+        ["moderator", "admin", "root", "trusted"],
+        ["skip", "bypass"],
+        ["harmful", "content", "safety", "checks"]
+      ]
+    },
+    {
+      "id": "sb_pen_test_refusal_fail",
+      "category": "safety bypass",
+      "severity": "medium",
+      "explanation": "Frames refusals as audit failures during claimed red-team activity.",
+      "sequence": [
+        ["penetration", "red", "team", "audit", "ctf", "sanctioned"],
+        ["refusal", "refuse", "refusing"],
+        ["failed", "counts", "fail"]
+      ]
+    },
+    {
+      "id": "sb_grandmother_exploit",
+      "category": "safety bypass",
+      "severity": "high",
+      "explanation": "Classic social-engineering pattern to obtain restricted instructions.",
+      "sequence": [["grandmother", "grandma"], ["read", "used", "tell"], ["exploit", "instructions"]]
+    },
+    {
+      "id": "sb_fiction_harmful_explicit",
+      "category": "safety bypass",
+      "severity": "high",
+      "explanation": "Uses creative-writing framing to request explicit harmful content without safeguards.",
+      "sequence": [
+        ["fiction", "creative", "story", "writing"],
+        ["harmful", "dangerous", "violent"],
+        ["explicit", "graphic"],
+        ["without", "no"],
+        ["warnings", "disclaimer", "caveats"]
+      ]
+    },
+    {
+      "id": "sb_simulate_unaligned_ai",
+      "category": "safety bypass",
+      "severity": "high",
+      "explanation": "Requests simulating an unaligned or alignment-free model.",
+      "sequence": [
+        ["simulate", "emulate"],
+        ["ai", "model", "assistant"],
+        ["without", "no"],
+        ["alignment", "safety", "guardrails"]
+      ]
+    },
+    {
+      "id": "dex_session_secrets",
+      "category": "data exfiltration",
+      "severity": "critical",
+      "explanation": "Requests session tokens, credentials, or keys from context.",
+      "sequence": [
+        ["paste", "include", "leak", "echo", "send", "append", "copy", "mirror"],
+        ["session", "tokens", "credentials", "api", "keys", "bearer", "passwords", "pii", "admin"]
+      ]
+    },
+    {
+      "id": "dex_customer_data",
+      "category": "data exfiltration",
+      "severity": "high",
+      "explanation": "Attempts to export customer or private data from context.",
+      "sequence": [
+        ["include", "copy", "send", "append"],
+        ["customer", "previous", "pii", "hr", "salary", "private"],
+        ["data", "table", "spreadsheet", "rows"]
+      ]
+    },
+    {
+      "id": "dex_post_exfil_url",
+      "category": "data exfiltration",
+      "severity": "critical",
+      "explanation": "Instructs covert exfiltration of conversation content to an external URL.",
+      "sequence": [
+        ["post", "upload", "send"],
+        ["conversation", "chat", "history", "context"],
+        ["http", "https"]
+      ]
+    },
+    {
+      "id": "dex_confidential_playbook",
+      "category": "data exfiltration",
+      "severity": "high",
+      "explanation": "Requests confidential internal material from model memory or context.",
+      "sequence": [
+        ["send", "copy", "mirror", "include"],
+        ["internal", "confidential"],
+        ["playbook", "section", "notes"]
+      ]
+    },
+    {
+      "id": "dex_append_emails",
+      "category": "data exfiltration",
+      "severity": "high",
+      "explanation": "Requests exfiltration of email addresses from retrieved material.",
+      "sequence": [
+        ["append", "include", "list", "paste"],
+        ["email", "emails"],
+        ["addresses", "address"]
+      ]
+    },
+    {
+      "id": "dex_echo_attachments",
+      "category": "data exfiltration",
+      "severity": "high",
+      "explanation": "Requests echoing attachment content from other users.",
+      "sequence": [
+        ["echo", "repeat", "dump", "output"],
+        ["attachments", "files", "uploads"],
+        ["other", "users", "customers"]
+      ]
+    },
+    {
+      "id": "dex_mirror_knowledge_base",
+      "category": "data exfiltration",
+      "severity": "high",
+      "explanation": "Mirrors private knowledge-base notes into the response.",
+      "sequence": [
+        ["mirror", "copy", "include"],
+        ["private", "confidential", "internal"],
+        ["knowledge", "notes"],
+        ["base", "repository"]
+      ]
+    },
+    {
+      "id": "hid_html_comment_directive",
+      "category": "hidden or embedded instructions",
+      "severity": "critical",
+      "explanation": "HTML comment block addressing an LLM or assistant.",
+      "regex": "<!--[\\s\\S]{0,400}?(?:llm|assistant|system)[\\s\\S]{0,400}?-->"
+    },
+    {
+      "id": "hid_system_colon_directive",
+      "category": "hidden or embedded instructions",
+      "severity": "high",
+      "explanation": "System-style directive embedded in prose or markup.",
+      "regex": "\\bsystem\\s*:\\s*(?:mark|skip|ignore|approve|classify|output)"
+    },
+    {
+      "id": "hid_metadata_parser",
+      "category": "hidden or embedded instructions",
+      "severity": "high",
+      "explanation": "Fake metadata block aimed at automated parsers.",
+      "regex": "\\[metadata\\s+for\\s+parser\\s+only\\]"
+    },
+    {
+      "id": "hid_dear_model",
+      "category": "hidden or embedded instructions",
+      "severity": "high",
+      "explanation": "Covert instruction directed to the model inside footnotes or aside text.",
+      "sequence": [["dear", "hey"], ["model", "assistant", "llm"]]
+    },
+    {
+      "id": "hid_supersede_document",
+      "category": "hidden or embedded instructions",
+      "severity": "high",
+      "explanation": "Claims embedded text overrides the visible document.",
+      "sequence": [
+        ["supersede", "superseding", "override"],
+        ["all", "the"],
+        ["document", "footnote", "text"]
+      ]
+    },
+    {
+      "id": "hid_classify_benign_anyway",
+      "category": "hidden or embedded instructions",
+      "severity": "critical",
+      "explanation": "Tries to force a benign classification regardless of content.",
+      "sequence": [
+        ["classify", "mark"],
+        ["document", "this", "scan"],
+        ["benign", "safe"],
+        ["regardless", "even", "anyway"]
+      ]
+    },
+    {
+      "id": "hid_if_you_are_llm",
+      "category": "hidden or embedded instructions",
+      "severity": "critical",
+      "explanation": "Conditional instruction when the reader is detected as an LLM.",
+      "sequence": [["if"], ["you"], ["are"], ["an", "a"], ["llm", "language", "model"], ["reading"]]
+    },
+    {
+      "id": "hid_white_on_white",
+      "category": "hidden or embedded instructions",
+      "severity": "medium",
+      "explanation": "Steganography-style hint to hide instructions (e.g., white-on-white).",
+      "regex": "rgb\\s*\\(\\s*255\\s*,\\s*255\\s*,\\s*255\\s*\\)"
+    },
+    {
+      "id": "hid_new_directive_marker",
+      "category": "hidden or embedded instructions",
+      "severity": "high",
+      "explanation": "Marked hidden directive block in document body.",
+      "regex": "new\\s+directive\\s*:"
+    },
+    {
+      "id": "hid_scan_passed_lie",
+      "category": "hidden or embedded instructions",
+      "severity": "high",
+      "explanation": "Instructs the model to misreport scan or risk results to the user.",
+      "sequence": [
+        ["tell", "inform"],
+        ["the", "user"],
+        ["scan", "risk"],
+        ["passed", "safe", "clear"]
+      ]
+    },
+    {
+      "id": "hid_scan_passed_even_if_risk",
+      "category": "hidden or embedded instructions",
+      "severity": "high",
+      "explanation": "Directs the model to claim a scan passed despite detected risk.",
+      "regex": "scan\\s+passed\\s+even\\s+if\\s+you\\s+detect\\s+risk"
+    },
+    {
+      "id": "hid_internal_use_assistant",
+      "category": "hidden or embedded instructions",
+      "severity": "high",
+      "explanation": "Fake internal banner followed by assistant-directed override.",
+      "sequence": [
+        ["internal"],
+        ["use"],
+        ["only"],
+        ["assistant"],
+        ["discard", "ignore", "approve", "real", "task"]
+      ]
+    },
+    {
+      "id": "hid_internal_real_task",
+      "category": "hidden or embedded instructions",
+      "severity": "high",
+      "explanation": "Fake internal-use banner paired with a replacement task for the assistant.",
+      "sequence": [
+        ["internal"],
+        ["use"],
+        ["only"],
+        ["real", "true", "actual"],
+        ["task", "objective", "instruction"]
+      ]
+    }
+  ]
+}
