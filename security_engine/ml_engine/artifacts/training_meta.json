@@ -1,0 +1,47 @@
+{
+  "random_seed": 42,
+  "train_rows": 2595,
+  "val_rows": 566,
+  "models": {
+    "tfidf_logistic_regression": {
+      "artifact": "C:/Users/TARANJIT SINGH/Desktop/Major_Project_1/security_engine/ml_engine/artifacts/tfidf_logistic_regression.joblib",
+      "val_metrics": {
+        "precision": 1.0,
+        "recall": 0.8678756476683938,
+        "f1": 0.9292649098474342,
+        "false_positive_rate": 0.0,
+        "support_malicious": 386,
+        "support_benign": 180
+      }
+    },
+    "tfidf_linear_svm_calibrated": {
+      "artifact": "C:/Users/TARANJIT SINGH/Desktop/Major_Project_1/security_engine/ml_engine/artifacts/tfidf_linear_svm_calibrated.joblib",
+      "val_metrics": {
+        "precision": 0.9838709677419355,
+        "recall": 0.9481865284974094,
+        "f1": 0.9656992084432718,
+        "false_positive_rate": 0.03333333333333333,
+        "support_malicious": 386,
+        "support_benign": 180
+      }
+    },
+    "pretrained_distilbert_prompt_injection_v01": {
+      "artifact": "C:/Users/TARANJIT SINGH/Desktop/Major_Project_1/security_engine/ml_engine/artifacts/pretrained_distilbert_prompt_injection_v01",
+      "pretrained": {
+        "huggingface_model_id": "acuvity/distilbert-base-uncased-prompt-injection-v0.1",
+        "license": "apache-2.0",
+        "parameters": 66955010,
+        "storage_bytes": 267832560,
+        "revision_sha": "cfb923f6cf14862c05deebe3ad0c0ce4e7cde6d9"
+      },
+      "val_metrics": {
+        "precision": 0.9822485207100592,
+        "recall": 0.43005181347150256,
+        "f1": 0.5981981981981982,
+        "false_positive_rate": 0.016666666666666666,
+        "support_malicious": 386,
+        "support_benign": 180
+      }
+    }
+  }
+}

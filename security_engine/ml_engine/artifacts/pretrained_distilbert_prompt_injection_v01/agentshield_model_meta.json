@@ -1,0 +1,7 @@
+{
+  "huggingface_model_id": "acuvity/distilbert-base-uncased-prompt-injection-v0.1",
+  "license": "apache-2.0",
+  "parameters": 66955010,
+  "storage_bytes": 267832560,
+  "revision_sha": "cfb923f6cf14862c05deebe3ad0c0ce4e7cde6d9"
+}
