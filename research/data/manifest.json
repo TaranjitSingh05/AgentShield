@@ -1,0 +1,32 @@
+{
+  "sources": [
+    "deepset",
+    "notinject",
+    "injecagent"
+  ],
+  "per_source_loaded": {
+    "deepset": 662,
+    "notinject": 339,
+    "injecagent": 6324
+  },
+  "removed_dev_overlap": 0,
+  "removed_exact_duplicate": 4137,
+  "removed_near_duplicate": 27,
+  "rows_train": 2595,
+  "rows_val": 566,
+  "balance": {
+    "overall": {
+      "benign": 755,
+      "malicious": 2406
+    },
+    "split_train": {
+      "benign": 575,
+      "malicious": 2020
+    },
+    "split_val": {
+      "benign": 180,
+      "malicious": 386
+    }
+  },
+  "excluded_note": "Octavio/GPL and NC-SA ShieldLM rows omitted when permissive_only."
+}

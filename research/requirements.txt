@@ -1,0 +1,4 @@
+# Research / dataset tooling (not required for security_engine runtime).
+datasets>=3.0
+pandas>=2.2
+huggingface_hub>=0.26
