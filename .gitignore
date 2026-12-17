@@ -1,0 +1,71 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+secrets/
+
+# IDE and OS
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Node (frontend / desktop — added before those stacks land)
+node_modules/
+.npm
+.yarn/
+.pnp.*
+frontend/build/
+frontend/dist/
+desktop/dist/
+desktop/out/
+*.log
+
+# ML / research artifacts
+*.pkl
+*.joblib
+*.h5
+*.onnx
+research/outputs/
+research/data/raw/
+!research/data/.gitkeep
+
+# Electron
+*.asar

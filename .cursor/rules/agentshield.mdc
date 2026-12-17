@@ -1,0 +1,28 @@
+---
+description: AgentShield architecture, safety, and dependency conventions
+alwaysApply: true
+---
+
+# AgentShield project rules
+
+## Security engine isolation
+
+- The **security engine must not depend on Flask or React** (or any web/UI stack).
+- **Detection logic lives only in `security_engine/`**. Other packages import from it; do not duplicate detection in `backend/`, `agent/`, or `frontend/`.
+
+## Fail-closed scanning
+
+- If scanning **fails** (error, timeout, invalid input, or unclear result), the document **must not** be passed to the model.
+- Prefer blocking + logging over silently continuing.
+
+## Testing
+
+- **Write tests for each feature** in `tests/` (unit tests for `security_engine/`, API tests for `backend/`, etc.).
+
+## Honest security claims
+
+- **Never claim detection is guaranteed.** Prompt injection is an adversarial problem; document limitations in user-facing copy and APIs.
+
+## Dependencies
+
+- **Ask the user before adding a new dependency** to `requirements.txt`, `package.json`, or similar lockfiles.
