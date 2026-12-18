@@ -46,7 +46,7 @@ export function Settings() {
     <>
       <h1>Settings</h1>
       <p className="lede">
-        Leave the API base URL empty while using the Vite dev server. Requests stay on this origin, and the dev server forwards them to 127.0.0.1:5000.
+        Leave the API base URL empty when you use the Vite dev server or the desktop app. Requests stay on this origin, and the local server forwards them to the API.
       </p>
       <Disclaimer text={metaState.data?.disclaimer} />
       <ErrorNote error={metaState.error} />

@@ -72,9 +72,16 @@ desktop/out/
 *.joblib
 *.h5
 *.onnx
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+*.gguf
 research/outputs/
 research/data/raw/
 !research/data/.gitkeep
 
 # Electron
 *.asar
+desktop/staging/
+desktop/release/

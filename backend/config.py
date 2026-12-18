@@ -27,5 +27,18 @@ def load_api_key(*, required: bool) -> str:
     return key
 
 
+def instance_dir() -> Path:
+    """Directory for the scan database.
+
+    The desktop shell sets ``AGENTSHIELD_INSTANCE_DIR`` to a writable per-user
+    folder. A packaged install directory is not a safe place for that file.
+    """
+
+    override = os.environ.get("AGENTSHIELD_INSTANCE_DIR", "").strip()
+    if not override:
+        return DEFAULT_INSTANCE_DIR
+    return Path(override)
+
+
 def default_database_path() -> Path:
-    return DEFAULT_INSTANCE_DIR / "scans.sqlite"
+    return instance_dir() / "scans.sqlite"

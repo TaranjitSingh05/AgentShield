@@ -1,8 +1,6 @@
 # AgentShield
 
-AgentShield scans documents for **prompt injection** and related manipulation attempts **before** an AI agent’s model reads them. Detection combines rule-based checks, machine learning, and hybrid approaches; a Flask API, protected reader, demo agent, React dashboard, Electron desktop shell, and research comparisons will sit on top of this core.
-
-This repository currently contains **project scaffolding only**—no detection or UI features are implemented yet.
+AgentShield scans documents for **prompt injection** and related manipulation attempts **before** an AI agent’s model reads them. Detection combines rule-based checks, machine learning, and hybrid approaches. A Flask API, protected reader, demo agent, React dashboard, and Electron desktop shell sit on top of this core. Detection is not guaranteed.
 
 ## Repository layout
 
@@ -12,7 +10,7 @@ This repository currently contains **project scaffolding only**—no detection o
 | `backend/` | Flask REST API that orchestrates scanning and serves the app. |
 | `agent/` | Protected file reader and demo AI agent that only receives scan-approved content. |
 | `frontend/` | React dashboard for scans, results, and configuration. |
-| `desktop/` | Electron wrapper around the dashboard and local services. |
+| `desktop/` | Electron shell. It serves the dashboard, starts the local API, and stops that API when the app quits. |
 | `research/` | Experiments and benchmarks comparing detectors. |
 | `tests/` | Automated tests for engine, API, and integrations. |
 
@@ -65,6 +63,12 @@ Stop both processes:
 
 If the dashboard says "The API could not be reached", the API or the dev server is not running. Run `.\scripts\dev.ps1` again and open the dashboard address it prints.
 
+### Desktop app
+
+From `desktop/`, `npm run dev` builds the dashboard and opens the Electron window. The window keeps context isolation on and Node integration off. The main process starts `python -m backend` and stops it when the app quits. Leave the dashboard API base URL empty: the shell forwards API calls and attaches the API key from the environment.
+
+Packaging the Windows app, including Python and the model files, is described in `desktop/README.md`.
+
 ### Other platforms
 
 **macOS / Linux:**
@@ -79,12 +83,12 @@ pip install -r requirements.txt
 ## Development status
 
 - [x] Folder structure and tooling baseline
-- [ ] Security engine (rules, ML, hybrid)
-- [ ] Flask API
-- [ ] Protected reader and demo agent
-- [ ] React dashboard
-- [ ] Electron desktop app
-- [ ] Research benchmarks
+- [x] Security engine (rules, ML, hybrid)
+- [x] Flask API
+- [x] Protected reader and demo agent
+- [x] React dashboard
+- [x] Electron desktop app
+- [x] Research benchmarks
 
 ## Safety posture
 

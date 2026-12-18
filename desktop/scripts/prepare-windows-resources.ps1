@@ -1,0 +1,129 @@
+# Stage a Windows payload for the Electron package:
+#   desktop/staging/python       embeddable CPython plus project packages
+#   desktop/staging/agentshield  API, engine, and model files
+#   desktop/staging/dashboard    production React build
+# Does not copy .env or print secret values.
+
+$ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+$Desktop = Split-Path -Parent $PSScriptRoot
+$Root = Split-Path -Parent $Desktop
+$Staging = Join-Path $Desktop "staging"
+$PythonDir = Join-Path $Staging "python"
+$Agentshield = Join-Path $Staging "agentshield"
+$Dashboard = Join-Path $Staging "dashboard"
+$PythonVersion = "3.12.8"
+
+if (-not [Environment]::Is64BitOperatingSystem) {
+    throw "Packaging needs 64-bit Windows so Python and Electron use the same architecture."
+}
+$Arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
+
+$Frontend = Join-Path $Root "frontend"
+Write-Host "Building the dashboard"
+& npm.cmd --prefix $Frontend run build
+if ($LASTEXITCODE -ne 0) { throw "Dashboard build failed." }
+$Index = Join-Path $Frontend "dist\index.html"
+if (-not (Test-Path -LiteralPath $Index)) { throw "frontend/dist/index.html is missing after the build." }
+
+New-Item -ItemType Directory -Force -Path $Staging | Out-Null
+$PythonExe = Join-Path $PythonDir "python.exe"
+if (-not (Test-Path -LiteralPath $PythonExe)) {
+    $ZipName = "python-$PythonVersion-embed-$Arch.zip"
+    $ZipUrl = "https://www.python.org/ftp/python/$PythonVersion/$ZipName"
+    $ZipPath = Join-Path $env:TEMP $ZipName
+    Write-Host "Downloading $ZipName"
+    Invoke-WebRequest -Uri $ZipUrl -OutFile $ZipPath -UseBasicParsing
+    if (Test-Path -LiteralPath $PythonDir) {
+        Remove-Item -LiteralPath $PythonDir -Recurse -Force
+    }
+    New-Item -ItemType Directory -Force -Path $PythonDir | Out-Null
+    Expand-Archive -LiteralPath $ZipPath -DestinationPath $PythonDir -Force
+}
+if (-not (Test-Path -LiteralPath $PythonExe)) { throw "Embedded python.exe was not created." }
+
+$Pth = Get-ChildItem -LiteralPath $PythonDir -Filter "python*._pth" | Select-Object -First 1
+if (-not $Pth) { throw "Embedded Python did not include a ._pth file." }
+$Lines = [System.Collections.Generic.List[string]]::new()
+foreach ($Line in Get-Content -LiteralPath $Pth.FullName) {
+    if ($Line -match '^\s*#\s*import site\s*$') { $Lines.Add("import site") }
+    else { $Lines.Add($Line) }
+}
+foreach ($Needed in @("Lib\site-packages", "..\agentshield", "import site")) {
+    if (-not $Lines.Contains($Needed)) { [void]$Lines.Add($Needed) }
+}
+Set-Content -LiteralPath $Pth.FullName -Value $Lines -Encoding ascii
+
+$GetPip = Join-Path $PythonDir "get-pip.py"
+if (-not (Test-Path -LiteralPath (Join-Path $PythonDir "Lib\site-packages\pip"))) {
+    Write-Host "Installing pip"
+    Invoke-WebRequest -Uri "https://bootstrap.pypa.io/get-pip.py" -OutFile $GetPip -UseBasicParsing
+    & $PythonExe $GetPip
+    if ($LASTEXITCODE -ne 0) { throw "get-pip failed." }
+    Remove-Item -LiteralPath $GetPip -Force
+}
+
+Write-Host "Installing Python packages (this downloads PyTorch and can take a long time)"
+$env:PYTHONNOUSERSITE = "1"
+$env:PIP_DISABLE_PIP_VERSION_CHECK = "1"
+& $PythonExe -m pip install --upgrade pip
+if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed." }
+& $PythonExe -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+if ($LASTEXITCODE -ne 0) { throw "CPU PyTorch install failed." }
+& $PythonExe -m pip install -r (Join-Path $Root "requirements.txt") --upgrade-strategy only-if-needed
+if ($LASTEXITCODE -ne 0) { throw "requirements.txt install failed." }
+
+Write-Host "Checking the packaged interpreter"
+& $PythonExe -c "import flask, dotenv, sklearn, joblib, pypdf, pdfplumber, torch, transformers"
+if ($LASTEXITCODE -ne 0) { throw "The packaged interpreter could not import the API dependencies." }
+
+function Copy-PayloadTree {
+    param(
+        [string]$Source,
+        [string]$Destination,
+        [string[]]$ExcludeDirs
+    )
+    New-Item -ItemType Directory -Force -Path $Destination | Out-Null
+    $Arguments = @($Source, $Destination, "/E", "/NFL", "/NDL", "/NJH", "/NJS", "/nc", "/ns", "/np")
+    if ($ExcludeDirs -and $ExcludeDirs.Count -gt 0) {
+        $Arguments += "/XD"
+        $Arguments += $ExcludeDirs
+    }
+    & robocopy @Arguments | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "Could not copy $Source (robocopy $LASTEXITCODE)." }
+}
+
+if (Test-Path -LiteralPath $Agentshield) { Remove-Item -LiteralPath $Agentshield -Recurse -Force }
+Copy-PayloadTree (Join-Path $Root "backend") (Join-Path $Agentshield "backend") @("__pycache__", "instance")
+Copy-PayloadTree (Join-Path $Root "security_engine") (Join-Path $Agentshield "security_engine") @("__pycache__", ".cache", ".git")
+Copy-Item -LiteralPath (Join-Path $Root "project_env.py") -Destination (Join-Path $Agentshield "project_env.py")
+
+$Outputs = Join-Path $Root "research\outputs"
+if (Test-Path -LiteralPath $Outputs) {
+    Copy-PayloadTree $Outputs (Join-Path $Agentshield "research\outputs") @("__pycache__")
+} else {
+    Write-Host "research/outputs is not present. The Research page will have no comparison files."
+}
+
+$Svm = Join-Path $Agentshield "security_engine\ml_engine\artifacts\tfidf_linear_svm_calibrated.joblib"
+$Weights = Join-Path $Agentshield "security_engine\ml_engine\artifacts\pretrained_distilbert_prompt_injection_v01\model.safetensors"
+if (-not (Test-Path -LiteralPath $Svm)) {
+    throw "Missing tfidf_linear_svm_calibrated.joblib. The API loads this model for scans."
+}
+if (-not (Test-Path -LiteralPath $Weights)) {
+    throw "Missing DistilBERT model.safetensors under security_engine/ml_engine/artifacts."
+}
+if (Test-Path -LiteralPath (Join-Path $Agentshield ".env")) {
+    Remove-Item -LiteralPath (Join-Path $Agentshield ".env") -Force
+}
+
+if (Test-Path -LiteralPath $Dashboard) { Remove-Item -LiteralPath $Dashboard -Recurse -Force }
+Copy-PayloadTree (Join-Path $Frontend "dist") $Dashboard @()
+if (-not (Test-Path -LiteralPath (Join-Path $Dashboard "index.html"))) {
+    throw "Staged dashboard is missing index.html."
+}
+
+Write-Host "Staged payload at $Staging ($Arch Python $PythonVersion)."
+Write-Host "No .env file was copied. The API key stays outside the installer."

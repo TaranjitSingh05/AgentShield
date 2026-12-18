@@ -124,7 +124,32 @@ if (Test-Path -LiteralPath $PidFile) {
         }
     }
     if ($stillRunning) {
-        throw "AgentShield dev processes are already recorded. Stop them with .\scripts\dev.ps1 -Stop"
+        $bind = Read-BindAddress
+        $vitePort = Read-VitePort
+        $apiRoot = "http://$($bind.Host):$($bind.Port)"
+        $dashboardRoot = "http://$($bind.Host):$vitePort/"
+        $apiOk = $false
+        $dashOk = $false
+        try {
+            $apiResponse = Invoke-WebRequest -Uri "$apiRoot/health" -UseBasicParsing -TimeoutSec 3
+            $apiOk = $apiResponse.StatusCode -ge 200 -and $apiResponse.StatusCode -lt 300
+        } catch {
+            $apiOk = $false
+        }
+        try {
+            $dashResponse = Invoke-WebRequest -Uri $dashboardRoot -UseBasicParsing -TimeoutSec 3
+            $dashOk = $dashResponse.StatusCode -ge 200 -and $dashResponse.StatusCode -lt 300
+        } catch {
+            $dashOk = $false
+        }
+        if ($apiOk -and $dashOk) {
+            Write-Host "AgentShield is already running."
+            Write-Host "API:       $apiRoot"
+            Write-Host "Dashboard: $dashboardRoot"
+            Write-Host "Stop both with: .\scripts\dev.ps1 -Stop"
+            exit 0
+        }
+        throw "AgentShield dev processes are already recorded but not responding. Stop them with .\scripts\dev.ps1 -Stop"
     }
     Remove-Item -LiteralPath $PidFile -Force
 }
