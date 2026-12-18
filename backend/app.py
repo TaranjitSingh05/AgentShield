@@ -256,7 +256,13 @@ def _write_temp_upload(stream: Any, suffix: str) -> str:
 
 
 def main() -> None:
-    load_api_key(required=True)
+    from project_env import load_project_env
+
+    load_project_env()
+    try:
+        load_api_key(required=True)
+    except RuntimeError as exc:
+        raise SystemExit(str(exc)) from None
     app = create_app()
     port = int(os.environ.get("AGENTSHIELD_PORT", DEFAULT_PORT))
     app.run(host=BIND_HOST, port=port, debug=False)

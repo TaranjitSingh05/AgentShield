@@ -8,6 +8,14 @@ import pytest
 from pypdf import PdfWriter
 
 
+@pytest.fixture(autouse=True)
+def _mock_model_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests stay on the mock model and do not inherit a real model key."""
+
+    monkeypatch.setenv("AGENTSHIELD_MODEL_PROVIDER", "mock")
+    monkeypatch.delenv("AGENTSHIELD_MODEL_API_KEY", raising=False)
+
+
 @pytest.fixture
 def tmp_txt(tmp_path: Path) -> Path:
     path = tmp_path / "note.txt"
