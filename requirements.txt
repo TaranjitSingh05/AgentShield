@@ -10,6 +10,4 @@ transformers>=4.40
 torch>=2.2
 huggingface_hub>=0.23
 
-# Planned (not wired up yet):
-# flask>=3.0
-# flask-cors>=4.0
+flask>=3.0
