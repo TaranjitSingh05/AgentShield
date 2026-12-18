@@ -52,6 +52,10 @@ secrets/
 Thumbs.db
 desktop.ini
 
+# Local dev processes (scripts/dev.ps1)
+scripts/.dev-pids.json
+scripts/.dev-logs/
+
 # Node (frontend / desktop — added before those stacks land)
 node_modules/
 .npm

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hmac
 import os
+import re
 import tempfile
 from pathlib import Path
 from typing import Any, Callable
@@ -21,7 +22,8 @@ from backend.config import (
     default_database_path,
     load_api_key,
 )
-from backend.serialize import assert_no_document_text, public_scan_payload
+from backend.research_view import comparison_payload
+from backend.serialize import DISCLAIMER, assert_no_document_text, public_scan_payload
 from backend.store import ScanStore, stored_to_response
 from security_engine.scanner import (
     ScanStrategy,
@@ -32,6 +34,7 @@ from security_engine.scanner import (
 )
 
 MakeConfig = Callable[[ScanStrategy], ScannerConfig]
+_LOCAL_ORIGIN = re.compile(r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$")
 
 
 def create_app(
@@ -42,6 +45,7 @@ def create_app(
     scan_document_fn: Callable[..., Any] | None = None,
     make_scanner_config: MakeConfig | None = None,
     testing: bool = False,
+    research_root: Path | None = None,
 ) -> Flask:
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
@@ -56,6 +60,7 @@ def create_app(
     app.config["SCAN_PLAIN_TEXT"] = scan_plain_text_fn or scan_plain_text
     app.config["SCAN_DOCUMENT"] = scan_document_fn or scan_document
     app.config["MAKE_SCANNER_CONFIG"] = make_scanner_config or _production_scanner_config
+    app.config["RESEARCH_ROOT"] = research_root or Path(__file__).resolve().parents[1]
 
     @app.get("/health")
     def health() -> Response:
@@ -72,7 +77,10 @@ def create_app(
 
     @app.before_request
     def _require_api_key() -> Response | None:
-        if request.path == "/health" and request.method == "GET":
+        origin = request.headers.get("Origin", "")
+        if request.method == "OPTIONS" and _LOCAL_ORIGIN.fullmatch(origin):
+            return Response(status=204)
+        if request.method == "GET" and request.path in {"/health", "/meta"}:
             return None
         expected = app.config["API_KEY"]
         if not expected:
@@ -81,6 +89,16 @@ def create_app(
         if not provided or not hmac.compare_digest(provided, expected):
             return _error("Invalid or missing API key.", "unauthorized", 401)
         return None
+
+    @app.after_request
+    def _local_cors(response: Response) -> Response:
+        origin = request.headers.get("Origin", "")
+        if _LOCAL_ORIGIN.fullmatch(origin):
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-API-Key, Authorization"
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+            response.headers["Vary"] = "Origin"
+        return response
 
     @app.errorhandler(RequestEntityTooLarge)
     def _too_large(_exc: RequestEntityTooLarge) -> tuple[Response, int]:
@@ -154,6 +172,54 @@ def create_app(
 
         return _persist_and_respond(app, source_type="file", filename=safe_name, result=result)
 
+    @app.get("/meta")
+    def meta() -> Response:
+        return jsonify(
+            {
+                "strategies": sorted(VALID_STRATEGIES),
+                "allowed_suffixes": sorted(ALLOWED_SUFFIXES),
+                "max_text_chars": MAX_TEXT_CHARS,
+                "max_upload_bytes": MAX_UPLOAD_BYTES,
+                "api_key_configured": bool(app.config["API_KEY"]),
+                "disclaimer": DISCLAIMER,
+            }
+        )
+
+    @app.get("/stats")
+    def stats() -> tuple[Response, int]:
+        store: ScanStore = app.config["SCAN_STORE"]
+        body = store.decision_counts()
+        body["disclaimer"] = DISCLAIMER
+        return jsonify(body), 200
+
+    @app.get("/results")
+    def list_results() -> tuple[Response, int]:
+        filters, err = _parse_list_filters()
+        if err is not None:
+            return err
+        store: ScanStore = app.config["SCAN_STORE"]
+        rows, total = store.query_summaries(**filters)
+        return (
+            jsonify(
+                {
+                    "total": total,
+                    "limit": filters["limit"],
+                    "offset": filters["offset"],
+                    "results": rows,
+                }
+            ),
+            200,
+        )
+
+    @app.get("/research/comparison")
+    def research_comparison() -> tuple[Response, int]:
+        try:
+            payload = comparison_payload(app.config["RESEARCH_ROOT"])
+            assert_no_document_text(payload)
+        except ValueError:
+            return _error("Research comparison was withheld.", "research_unavailable", 500)
+        return jsonify(payload), 200
+
     @app.get("/results/<scan_id>")
     def get_result(scan_id: str) -> tuple[Response, int]:
         if not _valid_scan_id(scan_id):
@@ -211,6 +277,56 @@ def _extract_api_key() -> str:
 
 def _error(message: str, code: str, status: int) -> tuple[Response, int]:
     return jsonify({"error": message, "code": code}), status
+
+
+class _BadFilter(Exception):
+    def __init__(self, message: str) -> None:
+        self.message = message
+
+
+def _parse_list_filters() -> tuple[dict[str, Any] | None, tuple[Response, int] | None]:
+    try:
+        filters = {
+            "decision": _one_choice("decision", {"allow", "flag", "block"}),
+            "status": _one_choice("status", {"ok", "failed"}),
+            "source_type": _one_choice("source_type", {"text", "file"}),
+            "strategy": _one_choice("strategy", set(VALID_STRATEGIES)),
+            "q": _search_text(),
+            "limit": _bounded_int("limit", default=50, lower=1, upper=200),
+            "offset": _bounded_int("offset", default=0, lower=0, upper=100_000),
+        }
+    except _BadFilter as exc:
+        return None, _error(exc.message, "invalid_filter", 400)
+    return filters, None
+
+
+def _one_choice(name: str, allowed: set[str]) -> str | None:
+    raw = request.args.get(name, "", type=str).strip()
+    if not raw:
+        return None
+    if raw not in allowed:
+        raise _BadFilter(f"{name} filter is not supported.")
+    return raw
+
+
+def _search_text() -> str | None:
+    raw = request.args.get("q", "", type=str).strip()
+    if len(raw) > 200:
+        raise _BadFilter("Search text is too long.")
+    return raw or None
+
+
+def _bounded_int(name: str, *, default: int, lower: int, upper: int) -> int:
+    raw = request.args.get(name, default=None)
+    if raw is None or raw == "":
+        return default
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        raise _BadFilter(f"{name} must be an integer.") from None
+    if value < lower or value > upper:
+        raise _BadFilter(f"{name} is out of range.")
+    return value
 
 
 def _valid_scan_id(scan_id: str) -> bool:

@@ -1,0 +1,121 @@
+import { useState } from "react";
+import { api, validateBaseUrl } from "../domain/api.js";
+import { browserSession, describeSession, notifySettingsChanged } from "../domain/session.js";
+import { asText, strategyOptions } from "../domain/view.js";
+import { useAsync } from "../hooks/useAsync.js";
+import { useSessionVersion } from "../hooks/useSessionVersion.js";
+import { Disclaimer } from "../components/Disclaimer.jsx";
+import { ErrorNote } from "../components/ErrorNote.jsx";
+
+export function Settings() {
+  const version = useSessionVersion();
+  const described = describeSession();
+  const metaState = useAsync(() => api.meta(), [version]);
+  const [baseUrl, setBaseUrl] = useState(described.apiBaseUrl);
+  const [strategy, setStrategy] = useState(described.strategy);
+  const [keyDraft, setKeyDraft] = useState("");
+  const [formError, setFormError] = useState("");
+  const [saved, setSaved] = useState("");
+  const options = strategyOptions(metaState.data);
+
+  function onSubmit(event) {
+    event.preventDefault();
+    setFormError("");
+    setSaved("");
+    try {
+      validateBaseUrl(baseUrl);
+    } catch (error) {
+      setFormError(error.message);
+      return;
+    }
+    browserSession.save({ apiBaseUrl: baseUrl, strategy });
+    if (keyDraft) browserSession.saveKey(keyDraft);
+    setKeyDraft("");
+    notifySettingsChanged();
+    setSaved(keyDraft ? "Settings saved. The key is stored for this tab session." : "Settings saved.");
+  }
+
+  function removeKey() {
+    browserSession.saveKey("");
+    setKeyDraft("");
+    notifySettingsChanged();
+    setSaved("The API key was removed from this tab session.");
+  }
+
+  return (
+    <>
+      <h1>Settings</h1>
+      <p className="lede">
+        Leave the API base URL empty while using the Vite dev server. Requests stay on this origin, and the dev server forwards them to 127.0.0.1:5000.
+      </p>
+      <Disclaimer text={metaState.data?.disclaimer} />
+      <ErrorNote error={metaState.error} />
+      <form className="panel form-grid" onSubmit={onSubmit}>
+        <label className="span-2">
+          API base URL
+          <input
+            value={baseUrl}
+            onChange={(event) => setBaseUrl(event.target.value)}
+            placeholder="Empty uses this site"
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </label>
+        <label className="span-2">
+          {described.hasKey ? "Replace API key" : "API key"}
+          <input
+            type="password"
+            value={keyDraft}
+            onChange={(event) => setKeyDraft(event.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={4096}
+          />
+        </label>
+        <p className="muted span-2">
+          {described.hasKey
+            ? "A key is saved for this tab session. It is sent as a request header and is not written into the dashboard source."
+            : "No API key is saved in this tab. Paste the server key here. It stays in this tab and is not written into the dashboard source."}
+        </p>
+        <label>
+          Default strategy
+          <select value={strategy} onChange={(event) => setStrategy(event.target.value)}>
+            {options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {formError ? (
+          <p className="banner span-2" role="alert">
+            {formError}
+          </p>
+        ) : null}
+        {saved ? (
+          <p className="span-2" role="status">
+            {saved}
+          </p>
+        ) : null}
+        <div className="actions span-2">
+          <button type="submit">Save settings</button>
+          <button type="button" className="secondary" onClick={removeKey}>
+            Remove API key
+          </button>
+        </div>
+      </form>
+      {metaState.data ? (
+        <section className="panel">
+          <h2>Server limits</h2>
+          <ul>
+            <li>Strategies: {strategyOptions(metaState.data).map((item) => item.label).join(", ")}</li>
+            <li>Maximum text length: {asText(metaState.data.max_text_chars)} characters</li>
+            <li>Maximum upload: {asText(metaState.data.max_upload_bytes)} bytes</li>
+            <li>File types: {(metaState.data.allowed_suffixes || []).filter((item) => typeof item === "string").join(", ")}</li>
+            <li>Server key configured: {metaState.data.api_key_configured ? "Yes" : "No"}</li>
+          </ul>
+        </section>
+      ) : null}
+    </>
+  );
+}

@@ -45,6 +45,26 @@ Deactivate when finished:
 deactivate
 ```
 
+## How to run
+
+From the project root in PowerShell:
+
+```powershell
+.\scripts\dev.ps1
+```
+
+The script activates `.venv`, installs dashboard dependencies when `frontend/node_modules` is missing, and starts the API (`python -m backend`) and the dashboard (`npm run dev`) as background processes. It reads the API bind address from `backend/config.py` (and `AGENTSHIELD_PORT` when that variable is set) and the dashboard port from `frontend/vite.config.js`. It waits until `/health` responds, then prints the API and dashboard addresses.
+
+Leave the dashboard API base URL empty. The Vite dev server proxies API requests and attaches the API key on the server from the environment. The key is not stored in frontend code or in a `VITE_` variable.
+
+Stop both processes:
+
+```powershell
+.\scripts\dev.ps1 -Stop
+```
+
+If the dashboard says "The API could not be reached", the API or the dev server is not running. Run `.\scripts\dev.ps1` again and open the dashboard address it prints.
+
 ### Other platforms
 
 **macOS / Linux:**
