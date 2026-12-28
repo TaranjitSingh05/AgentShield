@@ -1,4 +1,4 @@
-# Scan staged or unpacked desktop payloads for secrets and test datasets.
+# Scan staged or unpacked desktop payloads for secrets, test datasets, and forbidden models.
 # Does not read or print .env file contents.
 
 param(
@@ -16,8 +16,26 @@ $ForbiddenGlob = @(
     "*\heldout_errors.csv",
     "*\tests\data\heldout.csv"
 )
+$ForbiddenDirNames = @(
+    "pretrained_distilbert_prompt_injection_v01"
+)
+$RequiredRelative = @(
+    "security_engine\ml_engine\artifacts\tfidf_linear_svm_calibrated.joblib",
+    "docs\THIRD_PARTY.md"
+)
 
 $issues = [System.Collections.Generic.List[string]]::new()
+
+function Find-AgentShieldRoot {
+    param([string]$Root)
+    $direct = Join-Path $Root "security_engine"
+    if (Test-Path -LiteralPath $direct) { return $Root }
+    $nested = Join-Path $Root "agentshield"
+    if (Test-Path -LiteralPath (Join-Path $nested "security_engine")) { return $nested }
+    $resources = Join-Path $Root "resources\agentshield"
+    if (Test-Path -LiteralPath (Join-Path $resources "security_engine")) { return $resources }
+    return $null
+}
 
 function Test-Tree {
     param([string]$Root)
@@ -35,6 +53,14 @@ function Test-Tree {
             Where-Object { $_.FullName -like $pattern } |
             ForEach-Object { $issues.Add("Test data file: $($_.FullName)") }
     }
+    foreach ($dirName in $ForbiddenDirNames) {
+        Get-ChildItem -LiteralPath $Root -Recurse -Force -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -eq $dirName } |
+            ForEach-Object { $issues.Add("Forbidden DistilBERT artifact directory: $($_.FullName)") }
+    }
+    Get-ChildItem -LiteralPath $Root -Recurse -Force -File -Filter "model.safetensors" -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -notmatch '\\site-packages\\' } |
+        ForEach-Object { $issues.Add("Forbidden transformer weights: $($_.FullName)") }
     Get-ChildItem -LiteralPath $Root -Recurse -Force -File -ErrorAction SilentlyContinue |
         Where-Object {
             $_.Extension -match '^\.(pem|key|p12|pfx)$' -and
@@ -42,6 +68,16 @@ function Test-Tree {
             $_.Name -ne 'cacert.pem'
         } |
         ForEach-Object { $issues.Add("Key material: $($_.FullName)") }
+
+    $agentshield = Find-AgentShieldRoot $Root
+    if ($agentshield) {
+        foreach ($rel in $RequiredRelative) {
+            $path = Join-Path $agentshield $rel
+            if (-not (Test-Path -LiteralPath $path)) {
+                $issues.Add("Required file missing: $path")
+            }
+        }
+    }
 }
 
 foreach ($root in $Roots) {

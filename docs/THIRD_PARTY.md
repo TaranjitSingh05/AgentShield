@@ -2,7 +2,7 @@
 
 This inventory covers **datasets and pretrained models** used to train, evaluate, or ship AgentShield detectors. It is not legal advice. Licences were checked against Hugging Face cards and upstream notes as of December 2026. Software libraries (PyTorch, scikit-learn, Flask, Electron, and so on) are listed in `requirements.txt` / `package.json` and keep their own licences.
 
-**Production scan path:** rules plus the calibrated TF-IDF linear SVM (`tfidf_linear_svm_calibrated.joblib`). DistilBERT is **not** used by the live API; it is a research comparison model that the Windows packager currently copies if present.
+**Production scan path (0.1.0 installer):** rules plus the calibrated TF-IDF linear SVM (`tfidf_linear_svm_calibrated.joblib`). DistilBERT is **not** used by the live API and is **not** shipped in the Windows installer; it exists only for local research (`research/compare_detectors.py`).
 
 ---
 
@@ -12,7 +12,7 @@ This inventory covers **datasets and pretrained models** used to train, evaluate
 |----------|------|--------------------|----------------|----------------|-------|
 | `security_engine/ml_engine/artifacts/tfidf_linear_svm_calibrated.joblib` | **Production** ML detector | Derivative of training rows below + scikit-learn (BSD-3) | Yes, if training-row licences are honoured | Yes, with attribution for CC-BY sources | Trained on the committed `research/data/train.csv` / `val.csv` (see sources below). `*.joblib` is gitignored today; include it in the installer and consider publishing it as a GitHub Release asset. |
 | `security_engine/ml_engine/artifacts/tfidf_logistic_regression.joblib` | Research / comparison | Same as SVM | Same | Same | Not used by the default API. |
-| `pretrained_distilbert_prompt_injection_v01` (`acuvity/distilbert-base-uncased-prompt-injection-v0.1`, rev `cfb923f6`) | Research comparison; copied into the Windows installer if present | **Apache-2.0** (model card) | Yes under Apache-2.0 **as declared by Acuvity** | Yes **as declared** | Fine-tuned from DistilBERT. **Flag:** training-data mix includes GFDL content (see below). |
+| `pretrained_distilbert_prompt_injection_v01` (`acuvity/distilbert-base-uncased-prompt-injection-v0.1`, rev `cfb923f6`) | **Research only**; **not** in 0.1.0 installer | **Apache-2.0** (model card) | N/A for installer | N/A for installer | Optional local download; **Flag:** training-data mix includes GFDL content (see below). |
 | `distilbert/distilbert-base-uncased` | Base for the Acuvity checkpoint | Apache-2.0 | Yes | Yes | Attribution required under Apache-2.0. |
 
 ### DistilBERT training data (upstream of Acuvity, not used to train AgentShield’s SVM)
@@ -76,15 +76,13 @@ Publishing `research/data/train.csv` and `val.csv` **is redistribution** of thos
 
 ## Flags and what to replace
 
-### 1. DistilBERT + GFDL training mix (main issue)
+### 1. DistilBERT + GFDL training mix (mitigated for 0.1.0)
 
-**Problem:** The Acuvity checkpoint lists `christopher/rosetta-code` (**GFDL**). Whether fine-tuned **weights** inherit GFDL is legally uncertain. Shipping those weights inside `AgentShield-0.1.0-setup.exe` and calling AgentShield MIT/Apache-2.0 does not remove that uncertainty. DistilBERT is **not** on the production scan path.
+**Problem:** The Acuvity checkpoint lists `christopher/rosetta-code` (**GFDL**). Whether fine-tuned **weights** inherit GFDL is legally uncertain.
 
-**Replace / mitigate (pick one):**
+**0.1.0 posture:** DistilBERT weights are **excluded** from the Windows installer. Production scans do not load them. Researchers may download the checkpoint locally at their own risk.
 
-1. **Recommended for 0.1.0:** Do **not** copy `pretrained_distilbert_prompt_injection_v01` into the public installer. Keep it optional for local research (`huggingface_hub` download). Shrinks the installer and avoids shipping the GFDL-adjacent weights. Update `desktop` pack scripts accordingly before the GitHub release.
-2. Swap the research transformer for a checkpoint whose card lists only MIT/Apache/CC-BY training data (re-evaluate on `tests/data/heldout.csv`; do not retune production SVM thresholds from held-out scores).
-3. If you must ship Acuvity weights, document the GFDL dataset in the installer NOTICE, and get independent legal advice before commercial redistribution.
+**If you later ship transformer weights:** swap to a checkpoint with permissive-only training data, or get independent legal advice and extend NOTICE accordingly.
 
 ### 2. CC-BY-4.0 attribution for deepset (required, not a blocker)
 
@@ -98,22 +96,8 @@ Publishing `research/data/train.csv` and `val.csv` **is redistribution** of thos
 
 **Replace:** Publish `tfidf_linear_svm_calibrated.joblib` on the GitHub Release (and/or stop ignoring that one file). Do not publish DistilBERT `*.safetensors` unless you accept flag 1.
 
-### 4. No project `LICENSE` yet
-
-Blocked on your choice (see below). Do not publish the GitHub repo as public until a `LICENSE` file exists.
-
 ---
 
-## Suggested licences for AgentShield itself
+## AgentShield project licence
 
-Do **not** use GPL/AGPL unless you want copyleft on the desktop app and API.
-
-| Option | Redistribution | Commercial use | Why choose it | Why not |
-|--------|----------------|----------------|---------------|---------|
-| **Apache License 2.0** (recommended) | Yes | Yes | Patent grant; matches DistilBERT/Hugging Face norms; fine for companies adopting a local guard | Slightly longer than MIT; NOTICE file expected for third-party Apache pieces |
-| **MIT License** | Yes | Yes | Short, familiar for student/open-source releases | No explicit patent grant |
-| **BSD-3-Clause** | Yes | Yes | Similar to MIT with a no-endorsement clause | Less commonly expected than MIT/Apache for apps |
-
-**Recommendation:** Apache-2.0 for AgentShield source, with this `THIRD_PARTY.md` (and a short NOTICE) covering deepset CC-BY-4.0 and Acuvity/DistilBERT Apache-2.0. Keep the production SVM; drop DistilBERT from the public installer.
-
-Reply with **Apache-2.0**, **MIT**, or **BSD-3-Clause** and a `LICENSE` file can be added. No `LICENSE` has been created yet.
+AgentShield source and the 0.1.0 installer metadata ship under the **Apache License 2.0** (`LICENSE`). Attribution for training data and libraries is in `NOTICE`.

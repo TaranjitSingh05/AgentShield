@@ -50,7 +50,7 @@ The installer and GitHub download are ordinary HTTPS downloads from GitHub (or w
 
 ## Third-party models
 
-The default detector is a local scikit-learn SVM plus on-disk rules. Optional DistilBERT weights, if installed, also run **offline**. They are not a network API.
+The released Windows app uses a local scikit-learn SVM plus on-disk rules only. DistilBERT is not part of the 0.1.0 installer.
 
 ## Your choices
 

@@ -1,4 +1,4 @@
-# Stage a Windows payload for the Electron package:
+﻿# Stage a Windows payload for the Electron package:
 #   desktop/staging/python       embeddable CPython plus project packages
 #   desktop/staging/agentshield  API, engine, and model files
 #   desktop/staging/dashboard    production React build
@@ -65,24 +65,21 @@ if (-not (Test-Path -LiteralPath (Join-Path $PythonDir "Lib\site-packages\pip"))
     Remove-Item -LiteralPath $GetPip -Force
 }
 
-Write-Host "Installing Python packages (this downloads PyTorch and can take a long time)"
+Write-Host "Installing Python packages for the production scan stack (no DistilBERT / PyTorch)"
 $env:PYTHONNOUSERSITE = "1"
 $env:PIP_DISABLE_PIP_VERSION_CHECK = "1"
 & $PythonExe -m pip install --upgrade pip
 if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed." }
-& $PythonExe -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-if ($LASTEXITCODE -ne 0) { throw "CPU PyTorch install failed." }
 $RuntimeReq = Join-Path $Desktop "requirements-runtime.txt"
 & $PythonExe -m pip install -r $RuntimeReq --upgrade-strategy only-if-needed
 if ($LASTEXITCODE -ne 0) { throw "requirements-runtime.txt install failed." }
 $PrevEap = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
 & $PythonExe -m pip uninstall -y pytest 2>&1 | Out-Null
+foreach ($pkg in @("torch", "torchvision", "torchaudio", "transformers", "huggingface_hub", "tokenizers", "safetensors")) {
+    & $PythonExe -m pip uninstall -y $pkg 2>&1 | Out-Null
+}
 $ErrorActionPreference = $PrevEap
-
-Write-Host "Checking the packaged interpreter"
-& $PythonExe -c "import flask, dotenv, sklearn, joblib, pypdf, pdfplumber, torch, transformers"
-if ($LASTEXITCODE -ne 0) { throw "The packaged interpreter could not import the API dependencies." }
 
 function Copy-PayloadTree {
     param(
@@ -103,8 +100,27 @@ function Copy-PayloadTree {
 if (Test-Path -LiteralPath $Agentshield) { Remove-Item -LiteralPath $Agentshield -Recurse -Force }
 Copy-PayloadTree (Join-Path $Root "backend") (Join-Path $Agentshield "backend") @("__pycache__", "instance")
 Copy-PayloadTree (Join-Path $Root "mcp_server") (Join-Path $Agentshield "mcp_server") @("__pycache__")
-Copy-PayloadTree (Join-Path $Root "security_engine") (Join-Path $Agentshield "security_engine") @("__pycache__", ".cache", ".git", "tests")
+Copy-PayloadTree (Join-Path $Root "security_engine") (Join-Path $Agentshield "security_engine") @(
+    "__pycache__",
+    ".cache",
+    ".git",
+    "tests",
+    "pretrained_distilbert_prompt_injection_v01"
+)
 Copy-Item -LiteralPath (Join-Path $Root "project_env.py") -Destination (Join-Path $Agentshield "project_env.py")
+
+$DocsDest = Join-Path $Agentshield "docs"
+New-Item -ItemType Directory -Force -Path $DocsDest | Out-Null
+foreach ($doc in @("THIRD_PARTY.md")) {
+    $src = Join-Path $Root "docs\$doc"
+    if (-not (Test-Path -LiteralPath $src)) { throw "Missing docs\$doc required for the installer." }
+    Copy-Item -LiteralPath $src -Destination (Join-Path $DocsDest $doc) -Force
+}
+foreach ($legal in @("LICENSE", "NOTICE")) {
+    $src = Join-Path $Root $legal
+    if (-not (Test-Path -LiteralPath $src)) { throw "Missing $legal required for the installer." }
+    Copy-Item -LiteralPath $src -Destination (Join-Path $Agentshield $legal) -Force
+}
 
 $Outputs = Join-Path $Root "research\outputs"
 $StagedOutputs = Join-Path $Agentshield "research\outputs"
@@ -126,13 +142,15 @@ if (Test-Path -LiteralPath $Outputs) {
 }
 
 $Svm = Join-Path $Agentshield "security_engine\ml_engine\artifacts\tfidf_linear_svm_calibrated.joblib"
-$Weights = Join-Path $Agentshield "security_engine\ml_engine\artifacts\pretrained_distilbert_prompt_injection_v01\model.safetensors"
+$BertDir = Join-Path $Agentshield "security_engine\ml_engine\artifacts\pretrained_distilbert_prompt_injection_v01"
 if (-not (Test-Path -LiteralPath $Svm)) {
     throw "Missing tfidf_linear_svm_calibrated.joblib. The API loads this model for scans."
 }
-if (-not (Test-Path -LiteralPath $Weights)) {
-    throw "Missing DistilBERT model.safetensors under security_engine/ml_engine/artifacts."
+if (Test-Path -LiteralPath $BertDir) {
+    Remove-Item -LiteralPath $BertDir -Recurse -Force
 }
+Get-ChildItem -LiteralPath (Join-Path $Agentshield "security_engine") -Recurse -Force -Filter "model.safetensors" -File -ErrorAction SilentlyContinue |
+    Remove-Item -Force -ErrorAction SilentlyContinue
 if (Test-Path -LiteralPath (Join-Path $Agentshield ".env")) {
     Remove-Item -LiteralPath (Join-Path $Agentshield ".env") -Force
 }
@@ -152,7 +170,8 @@ function Prune-StagedPayload {
         Remove-Item -Force -ErrorAction SilentlyContinue
     $Site = Join-Path $Root "python\Lib\site-packages"
     if (Test-Path -LiteralPath $Site) {
-        foreach ($name in @("tests", "test", "testing", "examples", "docs")) {
+        # Do not prune "testing" — NumPy and SciPy ship numpy.testing / scipy.testing as importable modules.
+        foreach ($name in @("tests", "test", "examples", "docs")) {
             Get-ChildItem -LiteralPath $Site -Recurse -Directory -Filter $name -ErrorAction SilentlyContinue |
                 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
         }
@@ -173,6 +192,24 @@ function Prune-StagedPayload {
 }
 
 Prune-StagedPayload $Staging
+
+Write-Host "Checking the packaged interpreter after prune"
+& $PythonExe -c "import flask, dotenv, sklearn, joblib, pypdf, pdfplumber, mcp"
+if ($LASTEXITCODE -ne 0) { throw "The packaged interpreter could not import the API dependencies." }
+
+Write-Host "Smoke-testing the staged scan stack"
+$Smoke = @"
+import os
+import sys
+os.environ.setdefault('AGENTSHIELD_API_KEY', 'packaging-smoke-key-not-for-production')
+sys.path.insert(0, r'$Agentshield')
+from security_engine.scanner import scan_plain_text
+result = scan_plain_text('hello world')
+if result.status.value != 'ok':
+    raise SystemExit('scan status not ok')
+"@
+& $PythonExe -c $Smoke
+if ($LASTEXITCODE -ne 0) { throw "Staged security engine smoke test failed (SVM must load)." }
 
 Write-Host "Staged payload at $Staging ($Arch Python $PythonVersion)."
 Write-Host "No .env file was copied. The API key stays outside the installer."

@@ -80,6 +80,6 @@
       "uninstallDisplayName": "AgentShield",
       "differentialPackage": false
     },
-    "compression": "store"
+    "compression": "normal"
   }
 }

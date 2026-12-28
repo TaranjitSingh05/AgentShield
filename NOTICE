@@ -1,0 +1,34 @@
+AgentShield
+Copyright 2026 Taranjit Singh
+
+This product includes software developed as part of the AgentShield project,
+distributed under the Apache License 2.0. See the LICENSE file.
+
+Third-party attribution
+=======================
+
+Training data used for the shipped TF-IDF classifier (tfidf_linear_svm_calibrated.joblib)
+-----------------------------------------------------------------------------------------
+
+Prompt Injections
+  Dataset: deepset/prompt-injections
+  URL: https://huggingface.co/datasets/deepset/prompt-injections
+  License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+
+NotInject
+  Dataset: leolee99/NotInject
+  URL: https://huggingface.co/datasets/leolee99/NotInject
+  License: MIT License
+
+InjecAgent
+  Project: uiuc-kang-lab/InjecAgent
+  URL: https://github.com/uiuc-kang-lab/InjecAgent
+  License: MIT License
+
+Research-only models (not included in the 0.1.0 Windows installer)
+------------------------------------------------------------------
+
+DistilBERT prompt-injection checkpoints referenced in source and research scripts
+are experimental comparisons only. They are not part of the released detector.
+
+Additional datasets and models are documented in docs/THIRD_PARTY.md.

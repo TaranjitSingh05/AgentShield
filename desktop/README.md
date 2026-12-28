@@ -41,7 +41,7 @@ The packaged app is built on this machine for this machine's architecture (64-bi
 - The API and engine source needed at runtime: `backend/`, `security_engine/`, and `project_env.py`
 - Model files copied from `security_engine/ml_engine/artifacts/`
 
-The scan API loads `tfidf_linear_svm_calibrated.joblib` (about 0.4 MB for the two scikit-learn joblib files together). The DistilBERT directory `pretrained_distilbert_prompt_injection_v01` is included as well (about 256 MB, including `model.safetensors`). PyTorch and Transformers are much larger than those files and account for most of the installer size. `research/outputs` is copied when it exists so the Research page can read the precomputed metrics. `.env` is not copied.
+The scan API loads `tfidf_linear_svm_calibrated.joblib` (under 1 MB). **DistilBERT / PyTorch / Transformers are not packaged** for 0.1.0; `pretrained_distilbert_prompt_injection_v01` is excluded and verification fails if it appears in staging. `docs/THIRD_PARTY.md`, `LICENSE`, and `NOTICE` are copied into `staging/agentshield`. `research/outputs` metrics are copied when present so the Research page can read precomputed CSV/JSON. `.env` is not copied.
 
 From `desktop/`:
 
@@ -53,8 +53,8 @@ npm run pack:win
 `npm run pack:win` runs `scripts/pack-windows.ps1`, which:
 
 1. Generates `desktop/build/icon.ico`.
-2. Builds the dashboard with Vite and stages `desktop/staging` via `prepare-windows-resources.ps1` (embeddable CPython 3.12, CPU PyTorch, `requirements-runtime.txt`, pruned site-packages, metrics-only research files).
-3. Verifies the staged tree contains no `.env`, held-out error dumps, or `tests/data`.
+2. Builds the dashboard with Vite and stages `desktop/staging` via `prepare-windows-resources.ps1` (embeddable CPython 3.12, `requirements-runtime.txt` without PyTorch, pruned site-packages, metrics-only research files, production SVM only).
+3. Verifies the staged tree contains no `.env`, held-out error dumps, `tests/data`, or DistilBERT artifacts; requires `docs/THIRD_PARTY.md` and the SVM joblib.
 4. Runs `electron-builder` to produce `desktop/release/win-unpacked` and an **NSIS** installer `AgentShield-<version>-setup.exe` (no portable zip; the zip target hung on large archives).
 5. Writes `AgentShield-<version>-setup.exe.sha256`.
 

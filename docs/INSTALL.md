@@ -5,7 +5,7 @@ AgentShield is a **desktop app** that scans documents on your computer for promp
 ## What you need
 
 - **Windows 10 or 11** (64-bit)
-- About **2 GB free disk space** for the full install (machine learning models and the Python runtime are included)
+- About **700 MB** free disk space for a typical full install (embedded Python, scikit-learn SVM, and the dashboard; the 0.1.0 setup download is about **173 MB**)
 - An internet connection is **not** required for daily use after installation
 
 ## Install from the setup program
@@ -17,6 +17,8 @@ AgentShield is a **desktop app** that scans documents on your computer for promp
 5. Launch **AgentShield** from the Start menu shortcut when setup finishes.
 
 On first launch, the app runs a short **setup wizard**: choose which folders AI tools may read through AgentShield. You do **not** need to create an API key or edit config files; the app creates one automatically in your private app data folder.
+
+The installer ships the **rules + TF-IDF SVM** detector. **DistilBERT** appears only in local research tooling in the source repository; it is **not** included in the released app and is **not** used for scans.
 
 ## Windows SmartScreen (“Windows protected your PC”)
 

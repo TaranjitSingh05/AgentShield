@@ -15,7 +15,7 @@ It **reduces risk** from known injection patterns and many malicious phrasings. 
 - Connect **Cursor** or **Claude Desktop** from the desktop app (one-click MCP config).
 - Run **offline** after install. Scanning does not upload documents to AgentShield servers (there are none).
 
-Default live detection is **rules + calibrated TF-IDF SVM** (weighted hybrid). DistilBERT, when present, is for research comparison, not the default API path.
+Live detection in the **released Windows app** is **rules + calibrated TF-IDF SVM** (weighted hybrid). **DistilBERT is a research experiment** in the repository (`research/compare_detectors.py`); it is **not** part of the 0.1.0 installer and **does not** run in production scans.
 
 ## What it cannot do
 

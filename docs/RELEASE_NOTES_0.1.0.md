@@ -18,16 +18,20 @@ Protect only documents read through AgentShield tools. **Disable or restrict** o
 SHA-256:
 
 ```
-<PASTE HASH FROM THE .sha256 FILE>
+a663660b24a616ebdeddd18a93089e5c2003606a49c5344d1db411b87f4986e2
 ```
 
-The installer is **not code-signed**. If SmartScreen appears: **More info → Run anyway** after you have checked the hash. About **2 GB** disk for a full install.
+Installer size: about **173 MB** (compressed NSIS, `compression: normal`). Unpacked install is about **645 MB** on disk.
+
+The installer is **not code-signed**. If SmartScreen appears: **More info → Run anyway** after you have checked the hash.
+
+**Detector in this build:** rules + calibrated TF-IDF SVM only. DistilBERT is a **research experiment** in the GitHub source; it is **not** bundled and does **not** run in production. Licensed under **Apache-2.0**; see `NOTICE` and `docs/THIRD_PARTY.md` in the install tree.
 
 ### In this release
 
 - Desktop dashboard and local API (loopback only)
 - Setup wizard for approved folders; API key created in `%APPDATA%\AgentShield`
-- Rules + calibrated SVM hybrid (allow / flag / block)
+- Rules + calibrated SVM hybrid (allow / flag / block); no DistilBERT / PyTorch in the installer
 - One-click MCP setup for **Cursor** and **Claude Desktop**
 - Folder watch and local quarantine
 - No document-body upload; scan DB stores findings, not source text

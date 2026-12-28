@@ -4,7 +4,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 
 ## [0.1.0] — 2026-12-29
 
-First public desktop release. Detection **reduces risk**; it does **not** guarantee that prompt injection is caught.
+First public desktop release under the **Apache License 2.0**. Detection **reduces risk**; it does **not** guarantee that prompt injection is caught.
 
 ### Added
 
@@ -21,7 +21,7 @@ First public desktop release. Detection **reduces risk**; it does **not** guaran
 - Unsigned installer; SmartScreen may warn
 - MCP does not write dashboard history
 - Other host file/shell/browser tools bypass the guard if left enabled
-- DistilBERT is research-only; default API path is rules + SVM
+- Production detector is rules + SVM only; DistilBERT is research-only in source and is **not** in the Windows installer
 - See [docs/LIMITATIONS.md](docs/LIMITATIONS.md)
 
 [0.1.0]: https://github.com/TaranjitSingh05/AgentShield/releases/tag/v0.1.0
