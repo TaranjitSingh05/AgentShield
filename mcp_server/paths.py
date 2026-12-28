@@ -73,6 +73,8 @@ def check_requested_path(
         return PathRefusal("null byte in path")
     if _is_unc_path(raw_text):
         return PathRefusal("UNC paths are not permitted")
+    if _has_verbatim_win32_path(raw_text):
+        return PathRefusal("verbatim Win32 paths are not permitted")
     if _has_alternate_data_stream(raw_text):
         return PathRefusal("alternate data streams are not permitted")
     if _path_contains_reserved_device_name(raw_text):
@@ -198,11 +200,22 @@ def _is_reparse(path: Path) -> bool:
     return bool(attributes & _FILE_ATTRIBUTE_REPARSE_POINT)
 
 
+def _has_verbatim_win32_path(path_str: str) -> bool:
+    if os.name != "nt":
+        return False
+    normalized = path_str.replace("/", "\\")
+    lower = normalized.lower()
+    return lower.startswith("\\\\?\\") or lower.startswith("\\\\.\\")
+
+
 def _is_unc_path(path_str: str) -> bool:
     normalized = path_str.replace("/", "\\")
     if _EXTENDED_UNC_PREFIX.match(normalized):
         return True
-    if normalized.startswith("\\\\?\\"):
+    lower = normalized.lower()
+    if lower.startswith("\\\\?\\unc\\"):
+        return True
+    if lower.startswith("\\\\?\\") or lower.startswith("\\\\.\\"):
         return False
     return normalized.startswith("\\\\")
 

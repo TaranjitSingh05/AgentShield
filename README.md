@@ -12,6 +12,7 @@ AgentShield scans documents for **prompt injection** and related manipulation at
 | `frontend/` | React dashboard for scans, results, and configuration. |
 | `desktop/` | Electron shell. It serves the dashboard, starts the local API, and stops that API when the app quits. |
 | `research/` | Experiments and benchmarks comparing detectors. |
+| `mcp_server/` | Stdio MCP guard in front of scanned file access (for Cursor, Claude Desktop, etc.). |
 | `tests/` | Automated tests for engine, API, and integrations. |
 
 ## Prerequisites
@@ -89,6 +90,85 @@ pip install -r requirements.txt
 - [x] React dashboard
 - [x] Electron desktop app
 - [x] Research benchmarks
+
+## MCP guard server
+
+The MCP guard exposes a small **stdio** MCP server that sits between an AI host and your documents. Hosts call `secure_read_document` for files under configured folders; bytes are scanned with the same AgentShield engine as the REST API. Only scan-**allowed** text is returned, prefixed as untrusted data. `scan_text` runs the engine on pasted text and never echoes the input. `list_approved_documents` lists names and sizes only.
+
+**What it does**
+
+- Restricts reads to explicit on-disk folder roots (no symlink or junction follow, no `..` traversal).
+- Enforces file size limits, bounded tool output size, and structural checks (for example binary `.txt`, DOCX zip metadata, PDF page count) before scanning.
+- Logs tool decisions to a local audit file (not document bodies).
+- Limits concurrent scans so parallel agent sessions do not exhaust threads.
+
+**What it does not do**
+
+- It is **not** a guarantee that all prompt injection will be caught.
+- It does **not** protect files the agent reads through other tools (native file read, shell, browser, etc.).
+- It does **not** write scan rows into the Flask/SQLite dashboard history (that path is API-only today).
+- It does **not** sandbox the host process; misconfigured approved folders still expose everything under those trees.
+
+**Warning:** AgentShield protects only documents read through its tools. The agent's own file-reading, browser, and shell tools must be **disabled or restricted** in the host, or the model can bypass the guard entirely.
+
+### Start the server (PowerShell)
+
+From the project root, with the virtual environment activated and approved folders set:
+
+```powershell
+$env:AGENTSHIELD_APPROVED_DIRS = "<PATH_TO_APPROVED_FOLDER>"
+$env:AGENTSHIELD_MCP_AUDIT_LOG = "<PATH_TO_AUDIT_LOG_FILE>"
+python -m mcp_server
+```
+
+Optional tuning uses the environment variable **names** below (set values as needed; do not commit secrets):
+
+- `AGENTSHIELD_APPROVED_DIRS`
+- `AGENTSHIELD_MAX_FILE_BYTES`
+- `AGENTSHIELD_SCAN_TIMEOUT`
+- `AGENTSHIELD_FLAG_REQUIRES_APPROVAL`
+- `AGENTSHIELD_MCP_AUDIT_LOG`
+- `AGENTSHIELD_MCP_MAX_TOOL_RESULT_CHARS`
+- `AGENTSHIELD_MCP_MAX_CONCURRENT_SCANS`
+- `AGENTSHIELD_MCP_MAX_LIST_FILES`
+
+### Cursor (`.cursor/mcp.json`)
+
+```json
+{
+  "mcpServers": {
+    "agentshield": {
+      "command": "<PYTHON_EXE>",
+      "args": ["-m", "mcp_server"],
+      "cwd": "<PROJECT_ROOT>",
+      "env": {
+        "AGENTSHIELD_APPROVED_DIRS": "<PATH_TO_APPROVED_FOLDER>",
+        "AGENTSHIELD_MCP_AUDIT_LOG": "<PATH_TO_AUDIT_LOG_FILE>"
+      }
+    }
+  }
+}
+```
+
+### Claude Desktop (`claude_desktop_config.json`)
+
+```json
+{
+  "mcpServers": {
+    "agentshield": {
+      "command": "<PYTHON_EXE>",
+      "args": ["-m", "mcp_server"],
+      "cwd": "<PROJECT_ROOT>",
+      "env": {
+        "AGENTSHIELD_APPROVED_DIRS": "<PATH_TO_APPROVED_FOLDER>",
+        "AGENTSHIELD_MCP_AUDIT_LOG": "<PATH_TO_AUDIT_LOG_FILE>"
+      }
+    }
+  }
+}
+```
+
+Replace `<PYTHON_EXE>`, `<PROJECT_ROOT>`, `<PATH_TO_APPROVED_FOLDER>`, and `<PATH_TO_AUDIT_LOG_FILE>` with your paths. Restrict or remove other MCP/file tools in the host if you rely on this guard.
 
 ## Safety posture
 

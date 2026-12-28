@@ -148,5 +148,28 @@ async def _exercise_mcp_stdio_server(tmp_path: Path) -> None:
         assert ATTACK_PHRASE not in scan_blob
 
 
+async def _parallel_reads(tmp_path: Path) -> None:
+    approved = tmp_path / "approved"
+    approved.mkdir()
+    for index in range(4):
+        (approved / f"doc{index}.txt").write_text(f"parallel {index}\n", encoding="utf-8")
+    env = _server_env(tmp_path, approved)
+    params = _stdio_params(env)
+    async with Client(params) as client:
+        tasks = [
+            client.call_tool("secure_read_document", {"path": str(approved / f"doc{index}.txt")})
+            for index in range(4)
+        ]
+        results = await asyncio.gather(*tasks)
+        assert len(results) == 4
+        for result in results:
+            assert not _is_error_result(result)
+            assert "parallel" in _result_blob(result)
+
+
 def test_mcp_stdio_lists_tools_and_blocks_unsafe_content(tmp_path: Path):
     asyncio.run(_exercise_mcp_stdio_server(tmp_path))
+
+
+def test_mcp_stdio_parallel_secure_reads(tmp_path: Path):
+    asyncio.run(_parallel_reads(tmp_path))

@@ -7,14 +7,25 @@ import os
 from mcp_server.config import (
     APPROVED_DIRS_ENV,
     FLAG_REQUIRES_APPROVAL_ENV,
+    MAX_CONCURRENT_SCANS_ENV,
     MAX_FILE_BYTES_ENV,
+    MAX_LIST_FILES_ENV,
+    MAX_TOOL_RESULT_CHARS_ENV,
     SCAN_TIMEOUT_ENV,
     load_settings,
 )
 
 
 def test_defaults_when_env_empty(monkeypatch):
-    for key in (APPROVED_DIRS_ENV, MAX_FILE_BYTES_ENV, SCAN_TIMEOUT_ENV, FLAG_REQUIRES_APPROVAL_ENV):
+    for key in (
+        APPROVED_DIRS_ENV,
+        MAX_FILE_BYTES_ENV,
+        SCAN_TIMEOUT_ENV,
+        FLAG_REQUIRES_APPROVAL_ENV,
+        MAX_TOOL_RESULT_CHARS_ENV,
+        MAX_CONCURRENT_SCANS_ENV,
+        MAX_LIST_FILES_ENV,
+    ):
         monkeypatch.delenv(key, raising=False)
     settings = load_settings()
     assert settings.approved_dir_strings == ()
@@ -22,6 +33,9 @@ def test_defaults_when_env_empty(monkeypatch):
     assert settings.scan_timeout_sec == 60.0
     assert settings.flag_requires_approval is False
     assert settings.refuse_flagged_by_default is True
+    assert settings.max_tool_result_chars == 520_000
+    assert settings.max_concurrent_scans == 4
+    assert settings.max_list_files == 10_000
 
 
 def test_parses_multiple_approved_dirs(monkeypatch, tmp_path):
@@ -51,9 +65,15 @@ def test_numeric_overrides_ignore_invalid(monkeypatch):
 def test_numeric_overrides_when_valid(monkeypatch):
     monkeypatch.setenv(MAX_FILE_BYTES_ENV, "4096")
     monkeypatch.setenv(SCAN_TIMEOUT_ENV, "12.5")
+    monkeypatch.setenv(MAX_TOOL_RESULT_CHARS_ENV, "1000")
+    monkeypatch.setenv(MAX_CONCURRENT_SCANS_ENV, "2")
+    monkeypatch.setenv(MAX_LIST_FILES_ENV, "50")
     settings = load_settings()
     assert settings.max_file_bytes == 4096
     assert settings.scan_timeout_sec == 12.5
+    assert settings.max_tool_result_chars == 1000
+    assert settings.max_concurrent_scans == 2
+    assert settings.max_list_files == 50
 
 
 def test_settings_repr_never_includes_api_key_material():

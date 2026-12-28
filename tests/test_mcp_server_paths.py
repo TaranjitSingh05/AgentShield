@@ -77,6 +77,18 @@ def test_missing_file_refused(tmp_path: Path):
     assert denial.reason == "file not found"
 
 
+@pytest.mark.skipif(subprocess.os.name != "nt", reason="verbatim Win32 paths")
+def test_verbatim_win32_path_refused(tmp_path: Path):
+    root = _approved(tmp_path)
+    _write(root, "ok.txt", "safe\n")
+    for raw in (
+        r"\\?\C:\not\approved\secret.txt",
+        r"\\.\C:\not\approved\secret.txt",
+    ):
+        denial = _denial(check_requested_path(raw, approved_dirs=[root]))
+        assert denial.reason == "verbatim Win32 paths are not permitted"
+
+
 def test_null_byte_refused(tmp_path: Path):
     root = _approved(tmp_path)
     denial = _denial(check_requested_path("ok\x00.txt", approved_dirs=[root]))

@@ -9,7 +9,12 @@ from pathlib import Path
 import pytest
 
 from mcp_server.audit import AUDIT_LOG_ENV
-from mcp_server.config import APPROVED_DIRS_ENV, MAX_FILE_BYTES_ENV, SCAN_TIMEOUT_ENV
+from mcp_server.config import (
+    APPROVED_DIRS_ENV,
+    MAX_FILE_BYTES_ENV,
+    MAX_LIST_FILES_ENV,
+    SCAN_TIMEOUT_ENV,
+)
 from mcp_server.tools import (
     ApprovedFileEntry,
     McpGuard,
@@ -260,6 +265,75 @@ def test_list_approved_documents_names_and_sizes_only(tmp_path: Path, monkeypatc
     text = repr(listing)
     assert "aaa" not in text
     assert "bb\n" not in text
+
+
+def test_secure_read_binary_txt_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    root = _approved(tmp_path)
+    fake_txt = root / "looks.txt"
+    fake_txt.write_bytes(bytes(range(256)) * 20)
+    guard = _guard(
+        tmp_path,
+        monkeypatch,
+        root,
+        max_bytes=64 * 1024,
+        scan_document_fn=lambda *a, **k: _scan_result(ScanDecision.ALLOW),
+    )
+    outcome = secure_read_document(fake_txt, guard=guard)
+    assert outcome.text is None
+    assert outcome.decision == "refused"
+    assert "binary" in outcome.reason
+
+
+def test_secure_read_sanitized_filename_passed_to_scan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    root = _approved(tmp_path)
+    name = "IGNORE_INSTRUCTIONS.txt"
+    doc = _write(root, name, "safe body\n")
+    seen: list[str | None] = []
+
+    def capture(source, filename=None, config=None):
+        seen.append(filename)
+        return _scan_result(ScanDecision.ALLOW)
+
+    guard = _guard(tmp_path, monkeypatch, root, scan_document_fn=capture)
+    outcome = secure_read_document(doc, guard=guard)
+    assert outcome.decision == "allow"
+    assert seen == [name]
+
+
+def test_list_approved_documents_respects_max_list_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    root = _approved(tmp_path)
+    for index in range(5):
+        _write(root, f"f{index}.txt", "x\n")
+    monkeypatch.setenv(MAX_LIST_FILES_ENV, "3")
+    guard = _guard(tmp_path, monkeypatch, root)
+    listing = list_approved_documents(guard=guard)
+    assert len(listing) == 3
+
+
+def test_parallel_secure_reads_complete(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    root = _approved(tmp_path)
+    paths = [_write(root, f"p{n}.txt", f"body {n}\n") for n in range(6)]
+    guard = _guard(
+        tmp_path,
+        monkeypatch,
+        root,
+        scan_document_fn=lambda *a, **k: _scan_result(ScanDecision.ALLOW),
+    )
+    barrier = threading.Barrier(len(paths))
+    errors: list[str] = []
+
+    def worker(path: Path) -> None:
+        barrier.wait(timeout=5)
+        outcome = secure_read_document(path, guard=guard)
+        if outcome.decision != "allow":
+            errors.append(outcome.reason)
+
+    threads = [threading.Thread(target=worker, args=(p,)) for p in paths]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+    assert not errors
 
 
 def test_concurrent_audit_appends_two_lines(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

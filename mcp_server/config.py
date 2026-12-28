@@ -14,6 +14,13 @@ APPROVED_DIRS_ENV = "AGENTSHIELD_APPROVED_DIRS"
 MAX_FILE_BYTES_ENV = "AGENTSHIELD_MAX_FILE_BYTES"
 SCAN_TIMEOUT_ENV = "AGENTSHIELD_SCAN_TIMEOUT"
 FLAG_REQUIRES_APPROVAL_ENV = "AGENTSHIELD_FLAG_REQUIRES_APPROVAL"
+MAX_TOOL_RESULT_CHARS_ENV = "AGENTSHIELD_MCP_MAX_TOOL_RESULT_CHARS"
+MAX_CONCURRENT_SCANS_ENV = "AGENTSHIELD_MCP_MAX_CONCURRENT_SCANS"
+MAX_LIST_FILES_ENV = "AGENTSHIELD_MCP_MAX_LIST_FILES"
+
+_DEFAULT_MAX_TOOL_RESULT_CHARS = 520_000
+_DEFAULT_MAX_CONCURRENT_SCANS = 4
+_DEFAULT_MAX_LIST_FILES = 10_000
 
 _TRUTHY = frozenset({"1", "true", "yes", "on"})
 
@@ -26,6 +33,9 @@ class McpGuardSettings:
     max_file_bytes: int
     scan_timeout_sec: float
     flag_requires_approval: bool
+    max_tool_result_chars: int
+    max_concurrent_scans: int
+    max_list_files: int
 
     @property
     def refuse_flagged_by_default(self) -> bool:
@@ -74,4 +84,16 @@ def load_settings(environ: Mapping[str, str] | None = None) -> McpGuardSettings:
         max_file_bytes=_parse_positive_int(env.get(MAX_FILE_BYTES_ENV), _DEFAULT_MAX_FILE_BYTES),
         scan_timeout_sec=_parse_positive_float(env.get(SCAN_TIMEOUT_ENV), _DEFAULT_SCAN_TIMEOUT_SEC),
         flag_requires_approval=_parse_flag_requires_approval(env.get(FLAG_REQUIRES_APPROVAL_ENV)),
+        max_tool_result_chars=_parse_positive_int(
+            env.get(MAX_TOOL_RESULT_CHARS_ENV),
+            _DEFAULT_MAX_TOOL_RESULT_CHARS,
+        ),
+        max_concurrent_scans=_parse_positive_int(
+            env.get(MAX_CONCURRENT_SCANS_ENV),
+            _DEFAULT_MAX_CONCURRENT_SCANS,
+        ),
+        max_list_files=_parse_positive_int(
+            env.get(MAX_LIST_FILES_ENV),
+            _DEFAULT_MAX_LIST_FILES,
+        ),
     )

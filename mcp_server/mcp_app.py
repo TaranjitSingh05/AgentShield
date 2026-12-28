@@ -13,6 +13,7 @@ from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from mcp_server.files import MAX_TEXT_CHARS
+from mcp_server.guards import cap_tool_result_text
 from mcp_server.tools import (
     McpGuard,
     create_guard,
@@ -77,6 +78,11 @@ def _guard(ctx: Context[GuardState, Any]):
     return ctx.request_context.lifespan_context.guard
 
 
+def _cap_result(ctx: Context[GuardState, Any], text: str) -> str:
+    limit = _guard(ctx).settings.max_tool_result_chars
+    return cap_tool_result_text(text, limit=limit)
+
+
 def _validate_path_argument(path: object) -> str:
     if not isinstance(path, str):
         raise ToolError("path must be a string")
@@ -128,7 +134,7 @@ def mcp_secure_read_document(path: str, ctx: Context[GuardState, Any]) -> str:
                     reason="allow decision missing text",
                 )
             )
-        return outcome.text
+        return _cap_result(ctx, outcome.text)
     raise _tool_error_from_outcome(
         decision=outcome.decision,
         risk_score=outcome.risk_score,
@@ -140,10 +146,13 @@ def mcp_secure_read_document(path: str, ctx: Context[GuardState, Any]) -> str:
 def mcp_scan_text(text: str, ctx: Context[GuardState, Any]) -> str:
     valid_text = _validate_text_argument(text)
     outcome = scan_text(valid_text, guard=_guard(ctx))
-    return _format_scan_payload(
-        decision=outcome.decision,
-        risk_score=outcome.risk_score,
-        reason=outcome.reason,
+    return _cap_result(
+        ctx,
+        _format_scan_payload(
+            decision=outcome.decision,
+            risk_score=outcome.risk_score,
+            reason=outcome.reason,
+        ),
     )
 
 
@@ -153,7 +162,7 @@ def mcp_list_approved_documents(ctx: Context[GuardState, Any]) -> str:
     payload = [
         {"relative_name": item.relative_name, "size_bytes": item.size_bytes} for item in entries
     ]
-    return json.dumps(payload, ensure_ascii=False)
+    return _cap_result(ctx, json.dumps(payload, ensure_ascii=False))
 
 
 def configure_process_logging() -> None:
