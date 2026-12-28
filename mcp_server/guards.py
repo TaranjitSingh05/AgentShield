@@ -115,12 +115,12 @@ def _pdf_reason(data: bytes, *, max_pages: int) -> str | None:
     try:
         from pypdf import PdfReader
     except ImportError:
-        return None
+        return "pdf validation unavailable"
     try:
         reader = PdfReader(io.BytesIO(data), strict=False)
         page_count = len(reader.pages)
     except Exception:
-        return None
+        return "pdf structure could not be verified"
     if page_count > max_pages:
         return "pdf page count too large"
     return None

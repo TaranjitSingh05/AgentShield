@@ -16,6 +16,7 @@ from security_engine.scanner import (
     DocumentScanResult,
     ScanDecision,
     ScanStatus,
+    ScanStrategy,
     default_scanner_config,
     scan_document,
     scan_plain_text,
@@ -317,8 +318,15 @@ def _run_with_timeout(
         except FuturesTimeoutError:
             future.cancel()
             return None
-        except Exception:
-            return None
+        except Exception as exc:
+            future.cancel()
+            return DocumentScanResult(
+                decision=ScanDecision.BLOCK,
+                risk_score=100.0,
+                status=ScanStatus.FAILED,
+                strategy=ScanStrategy.WEIGHTED,
+                error=str(exc),
+            )
 
 
 def _outcome_from_scan(result: DocumentScanResult) -> tuple[str, float | None, str]:

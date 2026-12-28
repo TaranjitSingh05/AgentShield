@@ -55,3 +55,12 @@ def test_structural_docx_zip_slip_refused():
         zf.writestr("../evil.xml", b"x")
     reason = structural_file_check(buffer.getvalue(), "slip.docx", max_file_bytes=4096)
     assert reason == "docx archive path not permitted"
+
+
+def test_structural_invalid_pdf_refused():
+    reason = structural_file_check(
+        b"%PDF-1.4\ntrailer<<>>\n%%EOF\n",
+        "broken.pdf",
+        max_file_bytes=4096,
+    )
+    assert reason == "pdf structure could not be verified"
