@@ -18,9 +18,19 @@ const STATS = [
 ];
 
 function serviceTone(status) {
-  if (status === "running") return "ok";
+  if (status === "running" || status === "ready") return "ok";
+  if (status === "checking") return "failed";
   if (status === "error") return "critical";
   return "failed";
+}
+
+function formatUtcTimestamp(iso) {
+  if (!iso) return "—";
+  try {
+    return new Date(iso).toLocaleString();
+  } catch {
+    return iso;
+  }
 }
 
 export function Overview() {
@@ -70,6 +80,38 @@ export function Overview() {
               {services.mcp?.detail ? <span className="muted">{services.mcp.detail}</span> : null}
             </li>
           </ul>
+          {services.mcp?.lastConnectedAt ? (
+            <p className="muted">
+              Last MCP activity: {formatUtcTimestamp(services.mcp.lastConnectedAt)} (session start or last scanned tool call)
+            </p>
+          ) : (
+            <p className="muted">No MCP session recorded yet. Connect Cursor or Claude Desktop and use a guard tool.</p>
+          )}
+          {services.mcp?.recentScans?.length ? (
+            <div className="panel" style={{ marginTop: 12 }}>
+              <h3>Recent MCP scans</h3>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Time (UTC)</th>
+                    <th>Tool</th>
+                    <th>Target</th>
+                    <th>Decision</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...services.mcp.recentScans].reverse().map((row) => (
+                    <tr key={`${row.timestamp}-${row.tool}-${row.fileName}`}>
+                      <td>{row.timestamp}</td>
+                      <td>{row.tool}</td>
+                      <td>{row.fileName}</td>
+                      <td>{row.decision}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
         </section>
       ) : null}
       <ErrorNote error={health.error} />

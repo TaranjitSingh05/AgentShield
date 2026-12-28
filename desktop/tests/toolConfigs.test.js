@@ -27,6 +27,9 @@ test("tool config paths and merge keep absolute python and project paths", () =>
   assert.equal(path.isAbsolute(entry.command), true);
   assert.equal(path.isAbsolute(entry.cwd), true);
   assert.deepEqual(entry.args, ["-m", "mcp_server"]);
+  assert.equal(entry.env.PYTHONPATH, path.join("C:", "agentshield"));
+  assert.equal(path.isAbsolute(entry.env.AGENTSHIELD_MCP_SESSION_LOG), true);
+  assert.equal(path.isAbsolute(entry.env.AGENTSHIELD_MCP_AUDIT_LOG), true);
   const merged = mergeToolConfig(
     JSON.stringify({ mcpServers: { other: { command: "echo" } } }, null, 2),
     entry,

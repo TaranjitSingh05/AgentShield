@@ -44,6 +44,13 @@ export function registerDesktopIpc(ctx) {
 
   ipcMain.handle("agentshield:getServiceStatus", () => ({ ...ctx.getServiceStatus() }));
 
+  ipcMain.handle("agentshield:refreshMcpStatus", async () => {
+    await ctx.refreshMcpStatus();
+    return { ...ctx.getServiceStatus() };
+  });
+
+  ipcMain.handle("agentshield:probeMcpGuard", () => ctx.probeMcpGuard());
+
   ipcMain.handle("agentshield:previewToolConfig", (_event, { target }) => {
     const serverEntry = buildAgentshieldMcpServerEntry({
       pythonPath: ctx.pythonPath,

@@ -84,6 +84,28 @@ export function Connect() {
     }
   }
 
+  async function runMcpProbe() {
+    setBusy("mcp");
+    setTestResult(null);
+    setError("");
+    try {
+      const result = await bridge.probeMcpGuard();
+      setTestResult({
+        ok: result.ok,
+        message: result.ok
+          ? "MCP probe passed: tools listed and a built-in scan_text check succeeded."
+          : result.mcp?.detail || "MCP probe did not pass.",
+        checks: result.mcp?.checks,
+        mcpProbe: true,
+      });
+      if (!result.ok) setError(result.mcp?.detail || "MCP probe did not pass.");
+    } catch {
+      setError("MCP probe could not run.");
+    } finally {
+      setBusy("");
+    }
+  }
+
   return (
     <>
       <h1>Connect your AI tools</h1>
@@ -102,24 +124,39 @@ export function Connect() {
           <button type="button" onClick={() => loadPreview("claude")}>
             Set up Claude Desktop
           </button>
-          <button type="button" className="secondary" onClick={runSelfTest} disabled={busy === "test"}>
-            {busy === "test" ? "Running self-test…" : "Self-test"}
+          <button type="button" className="secondary" onClick={runSelfTest} disabled={Boolean(busy)}>
+            {busy === "test" ? "Running self-test…" : "API self-test"}
+          </button>
+          <button type="button" className="secondary" onClick={runMcpProbe} disabled={Boolean(busy)}>
+            {busy === "mcp" ? "Running MCP probe…" : "MCP guard probe"}
           </button>
         </div>
         {testResult ? (
           <div className="panel" style={{ marginTop: 12 }}>
-            <h3>Self-test</h3>
+            <h3>{testResult.mcpProbe ? "MCP guard probe" : "API self-test"}</h3>
             <p role="status">{testResult.message}</p>
-            <ul>
-              <li>
-                Harmless sample: {testResult.samples?.harmless?.decision || "—"} (HTTP{" "}
-                {testResult.samples?.harmless?.status ?? "?"})
-              </li>
-              <li>
-                Attack sample: {testResult.samples?.attack?.decision || "—"} (HTTP{" "}
-                {testResult.samples?.attack?.status ?? "?"})
-              </li>
-            </ul>
+            {testResult.mcpProbe ? (
+              <ul>
+                {testResult.checks
+                  ? Object.entries(testResult.checks).map(([key, value]) => (
+                      <li key={key}>
+                        {key}: {value ? "ok" : "failed"}
+                      </li>
+                    ))
+                  : null}
+              </ul>
+            ) : (
+              <ul>
+                <li>
+                  Harmless sample: {testResult.samples?.harmless?.decision || "—"} (HTTP{" "}
+                  {testResult.samples?.harmless?.status ?? "?"})
+                </li>
+                <li>
+                  Attack sample: {testResult.samples?.attack?.decision || "—"} (HTTP{" "}
+                  {testResult.samples?.attack?.status ?? "?"})
+                </li>
+              </ul>
+            )}
           </div>
         ) : null}
       </section>

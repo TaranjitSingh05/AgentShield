@@ -15,7 +15,8 @@ test("shell source keeps Node out of the window and does not spawn a shell", () 
   assert.match(main, /browserWindowOptions/);
   assert.match(main, /stopBackend/);
   assert.match(main, /launchBackend/);
-  assert.match(main, /launchMcp/);
+  assert.match(main, /evaluateMcpStatus/);
+  assert.doesNotMatch(main, /launchMcp/);
   assert.match(main, /registerDesktopIpc/);
   const preload = fs.readFileSync(path.join(sourceDir, "preload.cjs"), "utf8");
   assert.match(preload, /contextBridge\.exposeInMainWorld/);

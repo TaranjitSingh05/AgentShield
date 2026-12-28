@@ -10,15 +10,35 @@ export function claudeDesktopConfigPath(appData = process.env.APPDATA || "") {
   return path.join(appData, "Claude", "claude_desktop_config.json");
 }
 
+function resolveApprovedDirsList(raw) {
+  return String(raw || "")
+    .split(path.delimiter)
+    .map((piece) => piece.trim())
+    .filter(Boolean)
+    .map((dir) => path.resolve(dir))
+    .join(path.delimiter);
+}
+
+export function buildToolServerEnv({ projectRoot, guardEnv }) {
+  const root = path.resolve(projectRoot);
+  const env = {
+    PYTHONUNBUFFERED: "1",
+    PYTHONPATH: root,
+    AGENTSHIELD_APPROVED_DIRS: resolveApprovedDirsList(guardEnv.AGENTSHIELD_APPROVED_DIRS),
+    AGENTSHIELD_MCP_AUDIT_LOG: path.resolve(String(guardEnv.AGENTSHIELD_MCP_AUDIT_LOG || "")),
+    AGENTSHIELD_MCP_SESSION_LOG: path.resolve(String(guardEnv.AGENTSHIELD_MCP_SESSION_LOG || "")),
+  };
+  const timeout = String(guardEnv.AGENTSHIELD_SCAN_TIMEOUT || "").trim();
+  if (timeout) env.AGENTSHIELD_SCAN_TIMEOUT = timeout;
+  return env;
+}
+
 export function buildAgentshieldMcpServerEntry({ pythonPath, projectRoot, guardEnv }) {
   return {
     command: path.resolve(pythonPath),
     args: ["-m", "mcp_server"],
     cwd: path.resolve(projectRoot),
-    env: {
-      AGENTSHIELD_APPROVED_DIRS: String(guardEnv.AGENTSHIELD_APPROVED_DIRS || ""),
-      AGENTSHIELD_MCP_AUDIT_LOG: path.resolve(String(guardEnv.AGENTSHIELD_MCP_AUDIT_LOG || "")),
-    },
+    env: buildToolServerEnv({ projectRoot, guardEnv }),
   };
 }
 

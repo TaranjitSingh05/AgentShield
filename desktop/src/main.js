@@ -8,7 +8,7 @@ import { launchBackend, stopBackend, pickPort } from "./backendProcess.js";
 import { createDashboardServer } from "./dashboardServer.js";
 import { applyEnvFile, redactLine } from "./envFile.js";
 import { registerDesktopIpc } from "./ipc.js";
-import { launchMcp, stopMcp } from "./mcpProcess.js";
+import { checkingMcpStatus, evaluateMcpStatus } from "./mcpStatus.js";
 import {
   dashboardDirectory,
   envFileCandidates,
@@ -35,8 +35,8 @@ if (process.platform === "win32") {
 }
 
 let backend = null;
-let mcpGuard = null;
 let dashboard = null;
+let mcpStatusRefresh = null;
 let mainWindow = null;
 let shuttingDown = false;
 let serviceStatus = initialServiceStatus();
@@ -118,7 +118,6 @@ async function start() {
   const apiPort = await pickPort();
   const instanceDir = path.join(userData, "instance");
   const logPath = path.join(userData, "logs", "backend.log");
-  const mcpLogPath = path.join(userData, "logs", "mcp.log");
   const secrets = [process.env.AGENTSHIELD_API_KEY, process.env.AGENTSHIELD_MODEL_API_KEY];
   const samplePaths = resolveSamplePaths({ projectRoot, desktopRoot });
 
@@ -131,7 +130,6 @@ async function start() {
     secrets,
     instanceDir,
     logPath,
-    mcpLogPath,
     samplePaths,
     getUserConfig: () => loadUserConfig(userData),
     guardEnv: () => buildGuardEnv({ baseEnv: process.env, userConfig: loadUserConfig(userData), userData }),
@@ -139,7 +137,7 @@ async function start() {
   };
 
   await startBackend();
-  await startMcpGuard(loadUserConfig(userData));
+  await refreshMcpStatus(loadUserConfig(userData));
 
   dashboard = createDashboardServer({ dashboardDir: dashDir, apiPort, apiKey });
   const address = await dashboard.listen();
@@ -157,8 +155,24 @@ async function start() {
     guardEnv: runtime.guardEnv,
     apiKey: runtime.apiKey,
     getServiceStatus: () => serviceStatus,
+    refreshMcpStatus: async (config) => {
+      await refreshMcpStatus(config ?? loadUserConfig(userData));
+    },
     restartGuardServices: async (config) => {
-      await restartMcp(config);
+      await refreshMcpStatus(config);
+    },
+    probeMcpGuard: async () => {
+      const config = loadUserConfig(userData);
+      const guardEnv = buildGuardEnv({ baseEnv: process.env, userConfig: config, userData });
+      const probe = await evaluateMcpStatus({
+        userConfig: config,
+        guardEnv,
+        pythonPath: runtime.pythonPath,
+        projectRoot: runtime.projectRoot,
+        isolatedRuntime: runtime.isPackaged,
+      });
+      serviceStatus = { ...serviceStatus, mcp: probe };
+      return { ok: probe.status === "ready", mcp: probe };
     },
   });
   mainWindow.once("ready-to-show", () => {
@@ -198,43 +212,35 @@ async function startBackend() {
   }
 }
 
-async function startMcpGuard(userConfig) {
-  serviceStatus = markStopped("mcp", serviceStatus, "Starting…");
+async function refreshMcpStatus(userConfig) {
+  const previous = mcpStatusRefresh;
+  if (previous) await previous.catch(() => {});
+  const guardEnv = buildGuardEnv({
+    baseEnv: process.env,
+    userConfig,
+    userData: runtime.userData,
+  });
+  serviceStatus = { ...serviceStatus, mcp: checkingMcpStatus() };
+  const work = evaluateMcpStatus({
+    userConfig,
+    guardEnv,
+    pythonPath: runtime.pythonPath,
+    projectRoot: runtime.projectRoot,
+    isolatedRuntime: runtime.isPackaged,
+  });
+  mcpStatusRefresh = work;
   try {
-    mcpGuard = await launchMcp({
-      pythonPath: runtime.pythonPath,
-      projectRoot: runtime.projectRoot,
-      logPath: runtime.mcpLogPath,
-      secrets: runtime.secrets,
-      env: buildGuardEnv({ baseEnv: process.env, userConfig, userData: runtime.userData }),
-      isolatedRuntime: runtime.isPackaged,
-    });
-    const detail =
-      userConfig.setupComplete && userConfig.approvedDirs.length
-        ? ""
-        : "Finish setup and choose approved folders so the guard can read documents.";
-    serviceStatus = markRunning("mcp", serviceStatus, detail);
-    mcpGuard.on("exit", (code) => {
-      if (shuttingDown) {
-        serviceStatus = markStopped("mcp", serviceStatus);
-        return;
-      }
-      serviceStatus = markError("mcp", serviceStatus, `The MCP guard stopped unexpectedly (code ${code ?? "?"}).`);
-    });
+    const mcp = await work;
+    serviceStatus = { ...serviceStatus, mcp };
   } catch (error) {
     serviceStatus = markError(
       "mcp",
       serviceStatus,
-      error instanceof Error ? error.message : "The MCP guard could not start.",
+      error instanceof Error ? error.message : "The MCP guard could not be checked.",
     );
+  } finally {
+    if (mcpStatusRefresh === work) mcpStatusRefresh = null;
   }
-}
-
-async function restartMcp(userConfig) {
-  const previous = mcpGuard;
-  mcpGuard = null;
-  if (previous) await stopMcp(previous);
-  await startMcpGuard(userConfig);
 }
 
 function lockNavigation(contents, origin) {
@@ -257,15 +263,14 @@ function sameOrigin(url, origin) {
 async function shutdown() {
   serviceStatus = markStopped("backend", markStopped("mcp", serviceStatus));
   const apiChild = backend;
-  const mcpChild = mcpGuard;
   backend = null;
-  mcpGuard = null;
+  if (mcpStatusRefresh) await mcpStatusRefresh.catch(() => {});
   if (dashboard) {
     const current = dashboard;
     dashboard = null;
     await current.close().catch(() => {});
   }
-  await Promise.all([stopBackend(apiChild), stopMcp(mcpChild)]);
+  await stopBackend(apiChild);
 }
 
 function reportStartupFailure(error) {
@@ -307,5 +312,4 @@ function forceKillChild(child) {
 
 process.on("exit", () => {
   forceKillChild(backend);
-  forceKillChild(mcpGuard);
 });

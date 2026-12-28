@@ -14,6 +14,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from mcp_server.files import MAX_TEXT_CHARS
 from mcp_server.guards import cap_tool_result_text
+from mcp_server.session_log import record_session_start
 from mcp_server.tools import (
     McpGuard,
     create_guard,
@@ -53,6 +54,7 @@ class GuardState:
 
 @asynccontextmanager
 async def _lifespan(_server: MCPServer):
+    record_session_start()
     state = GuardState(guard=create_guard())
     _logger.info("AgentShield MCP guard initialized")
     try:
