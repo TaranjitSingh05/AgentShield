@@ -1,7 +1,10 @@
+import { useEffect, useState } from "react";
 import { api } from "../domain/api.js";
+import { desktopBridge } from "../domain/desktop.js";
 import { normalizeList, normalizeStats } from "../domain/view.js";
 import { useAsync } from "../hooks/useAsync.js";
 import { useSessionVersion } from "../hooks/useSessionVersion.js";
+import { Badge } from "../components/Badge.jsx";
 import { Disclaimer } from "../components/Disclaimer.jsx";
 import { ErrorNote } from "../components/ErrorNote.jsx";
 import { ScanTable } from "../components/ScanTable.jsx";
@@ -14,12 +17,36 @@ const STATS = [
   ["failed", "Failed"],
 ];
 
+function serviceTone(status) {
+  if (status === "running") return "ok";
+  if (status === "error") return "critical";
+  return "failed";
+}
+
 export function Overview() {
   const version = useSessionVersion();
+  const bridge = desktopBridge();
+  const [services, setServices] = useState(null);
   const health = useAsync(() => api.health(), [version]);
   const statsState = useAsync(() => api.stats().then(normalizeStats), [version]);
   const recent = useAsync(() => api.listResults({ limit: 5 }).then(normalizeList), [version]);
   const disclaimer = statsState.data?.disclaimer || health.data?.disclaimer || "";
+
+  useEffect(() => {
+    if (!bridge) return undefined;
+    let active = true;
+    const refresh = () => {
+      bridge.getServiceStatus().then((status) => {
+        if (active) setServices(status);
+      });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 4000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [bridge]);
 
   return (
     <>
@@ -28,6 +55,23 @@ export function Overview() {
         Counts and recent scans come from the AgentShield API. The dashboard does not decide whether a document is safe.
       </p>
       {health.data ? <p>API status: {health.data.status === "ok" ? "OK" : health.data.status}</p> : null}
+      {services ? (
+        <section className="panel services" aria-label="Local services">
+          <h2>Desktop services</h2>
+          <ul className="service-list">
+            <li>
+              <span>Scan API (backend)</span>
+              <Badge tone={serviceTone(services.backend?.status)}>{services.backend?.status || "unknown"}</Badge>
+              {services.backend?.detail ? <span className="muted">{services.backend.detail}</span> : null}
+            </li>
+            <li>
+              <span>MCP guard</span>
+              <Badge tone={serviceTone(services.mcp?.status)}>{services.mcp?.status || "unknown"}</Badge>
+              {services.mcp?.detail ? <span className="muted">{services.mcp.detail}</span> : null}
+            </li>
+          </ul>
+        </section>
+      ) : null}
       <ErrorNote error={health.error} />
       <Disclaimer text={disclaimer} />
       <p className="muted">

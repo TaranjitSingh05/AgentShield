@@ -97,6 +97,7 @@ function Copy-PayloadTree {
 
 if (Test-Path -LiteralPath $Agentshield) { Remove-Item -LiteralPath $Agentshield -Recurse -Force }
 Copy-PayloadTree (Join-Path $Root "backend") (Join-Path $Agentshield "backend") @("__pycache__", "instance")
+Copy-PayloadTree (Join-Path $Root "mcp_server") (Join-Path $Agentshield "mcp_server") @("__pycache__")
 Copy-PayloadTree (Join-Path $Root "security_engine") (Join-Path $Agentshield "security_engine") @("__pycache__", ".cache", ".git")
 Copy-Item -LiteralPath (Join-Path $Root "project_env.py") -Destination (Join-Path $Agentshield "project_env.py")
 

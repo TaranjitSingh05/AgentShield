@@ -1,6 +1,7 @@
 import { useLastScanId } from "../hooks/useLastScanId.js";
+import { isDesktopApp } from "../domain/desktop.js";
 
-const LINKS = [
+const BASE_LINKS = [
   { name: "overview", hash: "#/", label: "Overview" },
   { name: "scan", hash: "#/scan", label: "Document scanner" },
   { name: "report", hash: "#/report", label: "Threat report" },
@@ -9,8 +10,14 @@ const LINKS = [
   { name: "settings", hash: "#/settings", label: "Settings" },
 ];
 
+const DESKTOP_LINKS = [
+  { name: "connect", hash: "#/connect", label: "Connect AI tools" },
+  { name: "setup", hash: "#/setup", label: "Setup" },
+];
+
 export function Shell({ route, children }) {
   const lastId = useLastScanId();
+  const links = isDesktopApp() ? [...BASE_LINKS, ...DESKTOP_LINKS] : BASE_LINKS;
   return (
     <div className="shell">
       <nav className="nav" aria-label="Dashboard">
@@ -18,7 +25,7 @@ export function Shell({ route, children }) {
           AgentShield
           <small>Document scan dashboard</small>
         </p>
-        {LINKS.map((link) => {
+        {links.map((link) => {
           const href = link.name === "report" && lastId ? `#/report/${encodeURIComponent(lastId)}` : link.hash;
           const current = route.name === link.name;
           return (

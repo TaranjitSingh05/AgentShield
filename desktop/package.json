@@ -28,6 +28,7 @@
     },
     "files": [
       "src/**/*",
+      "samples/**/*",
       "package.json"
     ],
     "extraResources": [

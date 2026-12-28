@@ -3,18 +3,31 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { ensureApiKey } from "./apiKeyStore.js";
 import { launchBackend, stopBackend, pickPort } from "./backendProcess.js";
 import { createDashboardServer } from "./dashboardServer.js";
 import { applyEnvFile, redactLine } from "./envFile.js";
+import { registerDesktopIpc } from "./ipc.js";
+import { launchMcp, stopMcp } from "./mcpProcess.js";
 import {
   dashboardDirectory,
   envFileCandidates,
   projectRootFromSourceDir,
   resolvePython,
 } from "./paths.js";
+import { buildGuardEnv } from "./runtimeEnv.js";
+import { resolveSamplePaths } from "./samplePaths.js";
+import {
+  initialServiceStatus,
+  markError,
+  markRunning,
+  markStopped,
+} from "./serviceState.js";
+import { loadUserConfig } from "./userConfig.js";
 import { browserWindowOptions } from "./windowOptions.js";
 
 const sourceDir = path.dirname(fileURLToPath(import.meta.url));
+const desktopRoot = path.resolve(sourceDir, "..");
 
 app.setName("AgentShield");
 if (process.platform === "win32") {
@@ -22,9 +35,12 @@ if (process.platform === "win32") {
 }
 
 let backend = null;
+let mcpGuard = null;
 let dashboard = null;
 let mainWindow = null;
 let shuttingDown = false;
+let serviceStatus = initialServiceStatus();
+let runtime = null;
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -68,12 +84,11 @@ async function start() {
   })) {
     applyEnvFile(file, process.env);
   }
-  const apiKey = String(process.env.AGENTSHIELD_API_KEY || "").trim();
-  if (!apiKey) {
-    throw new Error(
-      "AGENTSHIELD_API_KEY is not set. Add it to the environment or to a .env file, then start the app again.",
-    );
+  if (!String(process.env.AGENTSHIELD_API_KEY || "").trim()) {
+    process.env.AGENTSHIELD_API_KEY = ensureApiKey(userData);
   }
+  const apiKey = String(process.env.AGENTSHIELD_API_KEY || "").trim();
+  const userConfig = loadUserConfig(userData);
   const dashDir = dashboardDirectory({
     isPackaged,
     resourcesPath: process.resourcesPath,
@@ -103,27 +118,123 @@ async function start() {
   const apiPort = await pickPort();
   const instanceDir = path.join(userData, "instance");
   const logPath = path.join(userData, "logs", "backend.log");
+  const mcpLogPath = path.join(userData, "logs", "mcp.log");
   const secrets = [process.env.AGENTSHIELD_API_KEY, process.env.AGENTSHIELD_MODEL_API_KEY];
-  backend = await launchBackend({
-    pythonPath,
+  const samplePaths = resolveSamplePaths({ projectRoot, desktopRoot });
+
+  runtime = {
+    userData,
     projectRoot,
+    pythonPath,
     apiPort,
+    isPackaged,
+    secrets,
     instanceDir,
     logPath,
-    secrets,
-    env: process.env,
-    isolatedRuntime: isPackaged,
-  });
+    mcpLogPath,
+    samplePaths,
+    getUserConfig: () => loadUserConfig(userData),
+    guardEnv: () => buildGuardEnv({ baseEnv: process.env, userConfig: loadUserConfig(userData), userData }),
+    apiKey: () => String(process.env.AGENTSHIELD_API_KEY || "").trim(),
+  };
+
+  await startBackend();
+  await startMcpGuard(loadUserConfig(userData));
+
   dashboard = createDashboardServer({ dashboardDir: dashDir, apiPort, apiKey });
   const address = await dashboard.listen();
   const preloadPath = path.join(sourceDir, "preload.cjs");
   mainWindow = new BrowserWindow(browserWindowOptions(preloadPath));
   const origin = new URL(address.url).origin;
   lockNavigation(mainWindow.webContents, origin);
+  registerDesktopIpc({
+    userData,
+    mainWindow,
+    pythonPath,
+    projectRoot,
+    apiPort,
+    samplePaths,
+    guardEnv: runtime.guardEnv,
+    apiKey: runtime.apiKey,
+    getServiceStatus: () => serviceStatus,
+    restartGuardServices: async (config) => {
+      await restartMcp(config);
+    },
+  });
   mainWindow.once("ready-to-show", () => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show();
   });
-  await mainWindow.loadURL(address.url);
+  const startRoute = userConfig.setupComplete ? "#/" : "#/setup";
+  await mainWindow.loadURL(`${address.url.replace(/\/$/, "")}/${startRoute}`);
+}
+
+async function startBackend() {
+  serviceStatus = markRunning("backend", serviceStatus);
+  try {
+    backend = await launchBackend({
+      pythonPath: runtime.pythonPath,
+      projectRoot: runtime.projectRoot,
+      apiPort: runtime.apiPort,
+      instanceDir: runtime.instanceDir,
+      logPath: runtime.logPath,
+      secrets: runtime.secrets,
+      env: process.env,
+      isolatedRuntime: runtime.isPackaged,
+    });
+    backend.on("exit", (code) => {
+      if (shuttingDown) {
+        serviceStatus = markStopped("backend", serviceStatus);
+        return;
+      }
+      serviceStatus = markError("backend", serviceStatus, `The API stopped unexpectedly (code ${code ?? "?"}).`);
+    });
+  } catch (error) {
+    serviceStatus = markError(
+      "backend",
+      serviceStatus,
+      error instanceof Error ? error.message : "The API could not start.",
+    );
+    throw error;
+  }
+}
+
+async function startMcpGuard(userConfig) {
+  serviceStatus = markStopped("mcp", serviceStatus, "Starting…");
+  try {
+    mcpGuard = await launchMcp({
+      pythonPath: runtime.pythonPath,
+      projectRoot: runtime.projectRoot,
+      logPath: runtime.mcpLogPath,
+      secrets: runtime.secrets,
+      env: buildGuardEnv({ baseEnv: process.env, userConfig, userData: runtime.userData }),
+      isolatedRuntime: runtime.isPackaged,
+    });
+    const detail =
+      userConfig.setupComplete && userConfig.approvedDirs.length
+        ? ""
+        : "Finish setup and choose approved folders so the guard can read documents.";
+    serviceStatus = markRunning("mcp", serviceStatus, detail);
+    mcpGuard.on("exit", (code) => {
+      if (shuttingDown) {
+        serviceStatus = markStopped("mcp", serviceStatus);
+        return;
+      }
+      serviceStatus = markError("mcp", serviceStatus, `The MCP guard stopped unexpectedly (code ${code ?? "?"}).`);
+    });
+  } catch (error) {
+    serviceStatus = markError(
+      "mcp",
+      serviceStatus,
+      error instanceof Error ? error.message : "The MCP guard could not start.",
+    );
+  }
+}
+
+async function restartMcp(userConfig) {
+  const previous = mcpGuard;
+  mcpGuard = null;
+  if (previous) await stopMcp(previous);
+  await startMcpGuard(userConfig);
 }
 
 function lockNavigation(contents, origin) {
@@ -144,14 +255,17 @@ function sameOrigin(url, origin) {
 }
 
 async function shutdown() {
-  const child = backend;
+  serviceStatus = markStopped("backend", markStopped("mcp", serviceStatus));
+  const apiChild = backend;
+  const mcpChild = mcpGuard;
   backend = null;
+  mcpGuard = null;
   if (dashboard) {
     const current = dashboard;
     dashboard = null;
     await current.close().catch(() => {});
   }
-  if (child) await stopBackend(child);
+  await Promise.all([stopBackend(apiChild), stopMcp(mcpChild)]);
 }
 
 function reportStartupFailure(error) {
@@ -175,18 +289,23 @@ function reportStartupFailure(error) {
   shutdown().finally(() => app.exit(1));
 }
 
-process.on("exit", () => {
-  if (!backend || !backend.pid || backend.exitCode !== null) return;
+function forceKillChild(child) {
+  if (!child || !child.pid || child.exitCode !== null) return;
   if (process.platform === "win32") {
-    spawnSync("taskkill", ["/PID", String(backend.pid), "/T", "/F"], {
+    spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
       windowsHide: true,
       stdio: "ignore",
     });
     return;
   }
   try {
-    backend.kill("SIGTERM");
+    child.kill("SIGTERM");
   } catch {
     // already gone
   }
+}
+
+process.on("exit", () => {
+  forceKillChild(backend);
+  forceKillChild(mcpGuard);
 });

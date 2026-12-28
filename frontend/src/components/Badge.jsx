@@ -1,5 +1,13 @@
 import { decisionLabel, decisionTone, severityLabel, severityTone, statusLabel, statusTone } from "../domain/labels.js";
 
+export function Badge({ tone = "medium", children }) {
+  return (
+    <span className="badge" data-tone={tone}>
+      {children}
+    </span>
+  );
+}
+
 export function DecisionBadge({ decision }) {
   return (
     <span className="badge" data-tone={decisionTone(decision)}>

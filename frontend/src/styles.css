@@ -231,6 +231,28 @@ label { display: grid; gap: 6px; font-size: 0.92rem; }
 .disclaimer, .muted { color: var(--muted); }
 ul { margin: 8px 0; padding-left: 1.2rem; }
 
+.service-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+.service-list li {
+  display: grid;
+  grid-template-columns: minmax(140px, 200px) auto 1fr;
+  gap: 10px;
+  align-items: center;
+}
+.services h2 { margin-bottom: 8px; }
+
+.confirm-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 12px;
+}
+
 @media (max-width: 900px) {
   .shell { grid-template-columns: 1fr; }
   .nav {

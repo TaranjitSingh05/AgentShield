@@ -6,6 +6,8 @@ import { Overview } from "./pages/Overview.jsx";
 import { Research } from "./pages/Research.jsx";
 import { Scanner } from "./pages/Scanner.jsx";
 import { Settings } from "./pages/Settings.jsx";
+import { Setup } from "./pages/Setup.jsx";
+import { Connect } from "./pages/Connect.jsx";
 import { ThreatReport } from "./pages/ThreatReport.jsx";
 
 export default function App() {
@@ -17,6 +19,8 @@ export default function App() {
   else if (route.name === "history") page = <History />;
   else if (route.name === "research") page = <Research />;
   else if (route.name === "settings") page = <Settings />;
+  else if (route.name === "setup") page = <Setup />;
+  else if (route.name === "connect") page = <Connect />;
 
   return (
     <Shell route={route}>

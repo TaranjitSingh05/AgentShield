@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api, validateBaseUrl } from "../domain/api.js";
+import { isDesktopApp } from "../domain/desktop.js";
 import { browserSession, describeSession, notifySettingsChanged } from "../domain/session.js";
 import { asText, strategyOptions } from "../domain/view.js";
 import { useAsync } from "../hooks/useAsync.js";
@@ -8,6 +9,7 @@ import { Disclaimer } from "../components/Disclaimer.jsx";
 import { ErrorNote } from "../components/ErrorNote.jsx";
 
 export function Settings() {
+  const desktop = isDesktopApp();
   const version = useSessionVersion();
   const described = describeSession();
   const metaState = useAsync(() => api.meta(), [version]);
@@ -61,22 +63,30 @@ export function Settings() {
             spellCheck={false}
           />
         </label>
-        <label className="span-2">
-          {described.hasKey ? "Replace API key" : "API key"}
-          <input
-            type="password"
-            value={keyDraft}
-            onChange={(event) => setKeyDraft(event.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={4096}
-          />
-        </label>
-        <p className="muted span-2">
-          {described.hasKey
-            ? "A key is saved for this tab session. It is sent as a request header and is not written into the dashboard source."
-            : "No API key is saved in this tab. Paste the server key here. It stays in this tab and is not written into the dashboard source."}
-        </p>
+        {desktop ? (
+          <p className="muted span-2">
+            The desktop app creates and stores the API key in your user data folder. You do not need to paste a key here.
+          </p>
+        ) : (
+          <>
+            <label className="span-2">
+              {described.hasKey ? "Replace API key" : "API key"}
+              <input
+                type="password"
+                value={keyDraft}
+                onChange={(event) => setKeyDraft(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={4096}
+              />
+            </label>
+            <p className="muted span-2">
+              {described.hasKey
+                ? "A key is saved for this tab session. It is sent as a request header and is not written into the dashboard source."
+                : "No API key is saved in this tab. Paste the server key here. It stays in this tab and is not written into the dashboard source."}
+            </p>
+          </>
+        )}
         <label>
           Default strategy
           <select value={strategy} onChange={(event) => setStrategy(event.target.value)}>
@@ -99,9 +109,11 @@ export function Settings() {
         ) : null}
         <div className="actions span-2">
           <button type="submit">Save settings</button>
-          <button type="button" className="secondary" onClick={removeKey}>
-            Remove API key
-          </button>
+          {!desktop ? (
+            <button type="button" className="secondary" onClick={removeKey}>
+              Remove API key
+            </button>
+          ) : null}
         </div>
       </form>
       {metaState.data ? (

@@ -15,9 +15,11 @@ test("shell source keeps Node out of the window and does not spawn a shell", () 
   assert.match(main, /browserWindowOptions/);
   assert.match(main, /stopBackend/);
   assert.match(main, /launchBackend/);
+  assert.match(main, /launchMcp/);
+  assert.match(main, /registerDesktopIpc/);
   const preload = fs.readFileSync(path.join(sourceDir, "preload.cjs"), "utf8");
-  assert.equal(preload.includes("require("), false);
-  assert.equal(preload.includes("contextBridge"), false);
+  assert.match(preload, /contextBridge\.exposeInMainWorld/);
+  assert.equal(preload.includes("nodeIntegration"), false);
   for (const name of files) {
     const text = fs.readFileSync(path.join(sourceDir, name), "utf8");
     assert.equal(text.includes("nodeIntegration: true"), false, name);

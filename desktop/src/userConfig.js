@@ -1,0 +1,41 @@
+import fs from "node:fs";
+import path from "node:path";
+
+const CONFIG_FILE = "config.json";
+
+export function configPath(userData) {
+  return path.join(userData, CONFIG_FILE);
+}
+
+export function defaultUserConfig() {
+  return { setupComplete: false, approvedDirs: [] };
+}
+
+export function loadUserConfig(userData) {
+  const file = configPath(userData);
+  if (!fs.existsSync(file)) return defaultUserConfig();
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+    const approvedDirs = Array.isArray(raw.approvedDirs)
+      ? raw.approvedDirs.filter((entry) => typeof entry === "string" && entry.trim())
+      : [];
+    return {
+      setupComplete: Boolean(raw.setupComplete),
+      approvedDirs: approvedDirs.map((entry) => path.resolve(entry.trim())),
+    };
+  } catch {
+    return defaultUserConfig();
+  }
+}
+
+export function saveUserConfig(userData, config) {
+  const next = {
+    setupComplete: Boolean(config.setupComplete),
+    approvedDirs: Array.isArray(config.approvedDirs)
+      ? config.approvedDirs.map((entry) => path.resolve(String(entry)))
+      : [],
+  };
+  fs.mkdirSync(userData, { recursive: true });
+  fs.writeFileSync(configPath(userData), JSON.stringify(next, null, 2), "utf8");
+  return next;
+}

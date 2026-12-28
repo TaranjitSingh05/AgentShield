@@ -1,0 +1,101 @@
+import { ipcMain, dialog } from "electron";
+import fs from "node:fs";
+import path from "node:path";
+import { backupConfigFile, writeConfigFile } from "./configWriter.js";
+import { runSelfTest } from "./selfTest.js";
+import {
+  buildAgentshieldMcpServerEntry,
+  buildToolConfigDocument,
+  claudeDesktopConfigPath,
+  cursorMcpConfigPath,
+  mergeToolConfig,
+} from "./toolConfigs.js";
+import { loadUserConfig, saveUserConfig } from "./userConfig.js";
+
+export function registerDesktopIpc(ctx) {
+  ipcMain.handle("agentshield:getSetupState", () => {
+    const config = loadUserConfig(ctx.userData);
+    return {
+      setupComplete: config.setupComplete,
+      approvedDirs: config.approvedDirs,
+    };
+  });
+
+  ipcMain.handle("agentshield:pickApprovedFolder", async () => {
+    const result = await dialog.showOpenDialog(ctx.mainWindow, {
+      title: "Choose an approved folder",
+      properties: ["openDirectory", "dontAddToRecent"],
+    });
+    if (result.canceled || !result.filePaths?.length) return { canceled: true, path: "" };
+    return { canceled: false, path: path.resolve(result.filePaths[0]) };
+  });
+
+  ipcMain.handle("agentshield:completeSetup", async (_event, payload) => {
+    const dirs = Array.isArray(payload?.approvedDirs)
+      ? payload.approvedDirs.map((entry) => path.resolve(String(entry)))
+      : [];
+    if (dirs.length === 0) {
+      return { ok: false, error: "Choose at least one folder your assistant may read." };
+    }
+    const saved = saveUserConfig(ctx.userData, { setupComplete: true, approvedDirs: dirs });
+    await ctx.restartGuardServices(saved);
+    return { ok: true, approvedDirs: saved.approvedDirs };
+  });
+
+  ipcMain.handle("agentshield:getServiceStatus", () => ({ ...ctx.getServiceStatus() }));
+
+  ipcMain.handle("agentshield:previewToolConfig", (_event, { target }) => {
+    const serverEntry = buildAgentshieldMcpServerEntry({
+      pythonPath: ctx.pythonPath,
+      projectRoot: ctx.projectRoot,
+      guardEnv: ctx.guardEnv(),
+    });
+    const configPath =
+      target === "claude" ? claudeDesktopConfigPath(process.env.APPDATA) : cursorMcpConfigPath();
+    let existing = "";
+    if (fs.existsSync(configPath)) existing = fs.readFileSync(configPath, "utf8");
+    const text = existing.trim() ? mergeToolConfig(existing, serverEntry) : JSON.stringify(buildToolConfigDocument(serverEntry), null, 2) + "\n";
+    return {
+      target,
+      configPath,
+      exists: Boolean(existing.trim()),
+      text,
+    };
+  });
+
+  ipcMain.handle("agentshield:applyToolConfig", (_event, { target, confirmed }) => {
+    if (!confirmed) {
+      return { ok: false, error: "Confirmation is required before changing a host config file." };
+    }
+    const serverEntry = buildAgentshieldMcpServerEntry({
+      pythonPath: ctx.pythonPath,
+      projectRoot: ctx.projectRoot,
+      guardEnv: ctx.guardEnv(),
+    });
+    const configPath =
+      target === "claude" ? claudeDesktopConfigPath(process.env.APPDATA) : cursorMcpConfigPath();
+    const hadFile = fs.existsSync(configPath);
+    let existing = "";
+    if (hadFile) existing = fs.readFileSync(configPath, "utf8");
+    const next = existing.trim()
+      ? mergeToolConfig(existing, serverEntry)
+      : JSON.stringify(buildToolConfigDocument(serverEntry), null, 2) + "\n";
+    const backup = backupConfigFile(configPath);
+    writeConfigFile(configPath, next);
+    return { ok: true, configPath, backupPath: backup };
+  });
+
+  ipcMain.handle("agentshield:runSelfTest", async () => {
+    try {
+      const result = await runSelfTest({
+        apiPort: ctx.apiPort,
+        apiKey: ctx.apiKey(),
+        samplePaths: ctx.samplePaths,
+      });
+      return { ok: result.ok, ...result };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Self-test failed.";
+      return { ok: false, message, checks: {}, samples: {} };
+    }
+  });
+}
