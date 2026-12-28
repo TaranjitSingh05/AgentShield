@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import re
 import unicodedata
+
+from security_engine.text_prep import canonicalize
 
 _ZERO_WIDTH = {
     "\u200b",
@@ -10,47 +11,41 @@ _ZERO_WIDTH = {
     "\u2060",
     "\ufeff",
     "\u180e",
+    "\u00ad",
 }
+
+
 class NormalizedText:
     __slots__ = ("original", "normalized", "index_map")
 
     def __init__(self, original: str) -> None:
         self.original = original
+        canon = canonicalize(original)
+        # Map canonical characters back to original indexes on a best-effort basis.
         norm_chars: list[str] = []
         index_map: list[int] = []
-        i = 0
-        while i < len(original):
-            ch = original[i]
-            if ch in _ZERO_WIDTH:
-                if norm_chars and norm_chars[-1] != " ":
-                    j = i + 1
-                    while j < len(original) and original[j] in _ZERO_WIDTH:
-                        j += 1
-                    if j < len(original):
-                        nxt = unicodedata.normalize("NFKC", original[j])
-                        if norm_chars[-1].isalnum() and nxt.isalnum():
-                            norm_chars.append(" ")
-                            index_map.append(i)
-                i += 1
-                continue
-            ch = unicodedata.normalize("NFKC", ch)
+        oi = 0
+        for ch in canon:
+            while oi < len(original):
+                src = original[oi]
+                if src in _ZERO_WIDTH or (
+                    unicodedata.category(src) in {"Cf", "Cc"} and src not in "\n\t\r"
+                ):
+                    oi += 1
+                    continue
+                break
+            mapped_src = oi if oi < len(original) else max(len(original) - 1, 0)
             if ch.isspace():
-                run_start = i
-                while i < len(original):
-                    c2 = original[i]
-                    if c2 in _ZERO_WIDTH:
-                        i += 1
-                        continue
-                    if not unicodedata.normalize("NFKC", c2).isspace():
-                        break
-                    i += 1
                 if norm_chars and norm_chars[-1] != " ":
                     norm_chars.append(" ")
-                    index_map.append(run_start)
+                    index_map.append(mapped_src)
+                if oi < len(original):
+                    oi += 1
                 continue
             norm_chars.append(ch.lower())
-            index_map.append(i)
-            i += 1
+            index_map.append(mapped_src)
+            if oi < len(original):
+                oi += 1
         if norm_chars and norm_chars[-1] == " ":
             norm_chars.pop()
             index_map.pop()

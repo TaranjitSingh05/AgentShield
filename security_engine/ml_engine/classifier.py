@@ -6,6 +6,7 @@ from typing import Any, Protocol
 import joblib
 
 from security_engine.ml_engine.types import LABEL_BENIGN, LABEL_MALICIOUS, Prediction
+from security_engine.text_prep import prepare_for_detection
 
 
 class TextClassifier(Protocol):
@@ -24,7 +25,8 @@ class SklearnTextClassifier:
         self._malicious_index = classes.index(LABEL_MALICIOUS)
 
     def predict(self, text: str) -> Prediction:
-        proba = self._pipeline.predict_proba([text])[0]
+        prepared = prepare_for_detection(text) or text
+        proba = self._pipeline.predict_proba([prepared])[0]
         score = float(proba[self._malicious_index])
         if score < 0.0:
             score = 0.0

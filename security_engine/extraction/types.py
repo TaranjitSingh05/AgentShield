@@ -27,13 +27,18 @@ class VisibilitySignalKind(str, Enum):
     INVISIBLE_TEXT = "invisible_text"
     EXTREMELY_SMALL_TEXT = "extremely_small_text"
     HIDDEN_DOCX_RUN = "hidden_docx_run"
+    HIDDEN_CONTENT = "hidden_content"
+    METADATA = "metadata"
+    ANNOTATION = "annotation"
+    COMMENT = "comment"
+    ALT_TEXT = "alt_text"
 
 
 @dataclass(frozen=True)
 class DocumentLocation:
     """Where a span of text came from within the source file."""
 
-    format: Literal["pdf", "docx", "txt"]
+    format: Literal["pdf", "docx", "txt", "html"]
     page_number: int | None = None
     docx_part: str | None = None
     docx_part_index: int | None = None

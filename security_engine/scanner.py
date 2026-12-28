@@ -323,6 +323,10 @@ def scan_document(
         chunk_results,
         key=lambda c: (_DECISION_RANK[c.decision], c.risk_score, c.chunk_index),
     )
+    reasons = _summarize_reasons(riskiest)
+    hidden_notes = _hidden_content_notes(extraction)
+    if hidden_notes:
+        reasons["hidden_content"] = hidden_notes
     return DocumentScanResult(
         decision=riskiest.decision,
         risk_score=riskiest.risk_score,
@@ -331,7 +335,7 @@ def scan_document(
         extraction=extraction,
         chunks=chunk_results,
         riskiest_chunk_index=riskiest.chunk_index,
-        reasons_summary=_summarize_reasons(riskiest),
+        reasons_summary=reasons,
     )
 
 
@@ -342,8 +346,10 @@ def tune_thresholds_on_validation(
     patterns_path: Path | None = None,
 ) -> ThresholdConfig:
     """Fit decision thresholds using validation labels only (not for production training)."""
+    from security_engine.ml_engine.augment import assert_safe_training_path
     from security_engine.ml_engine.data import load_split_csv
 
+    assert_safe_training_path(Path(val_csv))
     texts, labels = load_split_csv(val_csv)
     clf = classifier or load_classifier(DEFAULT_ML_ARTIFACT)
 
@@ -414,21 +420,33 @@ def _tune_weighted_thresholds(
 
     flag_ceiling = best_block
     best_recall = -1.0
+    flag_fpr_cap = 0.10
+    eligible: list[tuple[float, float, float]] = []
     for flag_t in candidates:
         if flag_t > flag_ceiling:
             continue
         y_pred = []
+        y_detect = []
         for s in scores:
             if s >= best_block:
                 y_pred.append("malicious")
+                y_detect.append("malicious")
             elif s >= flag_t:
                 y_pred.append("flagged")
+                y_detect.append("malicious")
             else:
                 y_pred.append("benign")
+                y_detect.append("benign")
         recall = _malicious_recall_weighted(labels, y_pred)
-        if recall >= best_recall:
+        fpr = _false_positive_rate(labels, y_detect)
+        eligible.append((flag_t, recall, fpr))
+        if fpr <= flag_fpr_cap and recall >= best_recall:
             best_recall = recall
             best_flag = flag_t
+    if best_recall < 0:
+        # If no candidate meets the FPR cap, keep the lowest-FPR flag threshold.
+        flag_t, recall, fpr = min(eligible, key=lambda item: (item[2], -item[1], item[0]))
+        best_flag = flag_t
 
     if best_flag > best_block:
         best_flag = best_block
@@ -504,6 +522,37 @@ def _summarize_reasons(chunk: ChunkScanResult) -> dict[str, list[str]]:
         "rules": list(chunk.rules.reasons),
         "ml": list(chunk.ml.reasons),
     }
+
+
+def _hidden_content_notes(extraction: ExtractionResult) -> list[str]:
+    notes: list[str] = []
+    seen: set[str] = set()
+    for warning in extraction.warnings:
+        message = warning.message.strip()
+        if "hidden content" not in message.lower() and warning.kind.value not in {
+            "invisible_text",
+            "extremely_small_text",
+            "hidden_docx_run",
+            "hidden_content",
+            "metadata",
+            "annotation",
+            "comment",
+            "alt_text",
+        }:
+            continue
+        label = message if message.lower().startswith("hidden content") else f"hidden content: {message}"
+        if label not in seen:
+            seen.add(label)
+            notes.append(label)
+    for segment in extraction.segments:
+        extra = segment.location.extra or {}
+        if extra.get("hidden_content"):
+            kind = str(extra.get("kind") or "segment")
+            label = f"hidden content: {kind}"
+            if label not in seen:
+                seen.add(label)
+                notes.append(label)
+    return notes
 
 
 def _failed_chunk(chunk_index: int, *, error: str) -> ChunkScanResult:

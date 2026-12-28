@@ -23,6 +23,13 @@ from security_engine.extraction.types import (
 EXTREMELY_SMALL_FONT_SIZE_PT = 2.0
 # PDF text rendering mode 3 = invisible.
 _INVISIBLE_RENDER_MODE = 3
+_STANDARD_PDF_META_KEYS = {
+    "Producer",
+    "Creator",
+    "CreationDate",
+    "ModDate",
+    "Trapped",
+}
 
 
 def extract_pdf_bytes(data: bytes) -> ExtractionResult:
@@ -61,6 +68,35 @@ def extract_pdf_bytes(data: bytes) -> ExtractionResult:
     except Exception:
         pass
 
+    custom_metadata = {
+        k: v
+        for k, v in metadata.items()
+        if k not in _STANDARD_PDF_META_KEYS and str(v).strip()
+    }
+    scan_metadata = custom_metadata or {}
+    if scan_metadata:
+        meta_text = "\n".join(f"{k}: {v}" for k, v in sorted(scan_metadata.items()) if str(v).strip())
+        if meta_text.strip():
+            segments.append(
+                TextSegment(
+                    text=meta_text,
+                    location=DocumentLocation(
+                        format="pdf",
+                        extra={"kind": "metadata", "hidden_content": True},
+                    ),
+                )
+            )
+            warnings.append(
+                VisibilityWarning(
+                    kind=VisibilitySignalKind.HIDDEN_CONTENT,
+                    message="hidden content: PDF metadata",
+                    location=DocumentLocation(
+                        format="pdf",
+                        extra={"kind": "metadata", "hidden_content": True},
+                    ),
+                )
+            )
+
     annotation_texts: list[tuple[int, int, str]] = []
     try:
         for page_idx, page in enumerate(reader.pages):
@@ -88,7 +124,19 @@ def extract_pdf_bytes(data: bytes) -> ExtractionResult:
                     format="pdf",
                     page_number=page_num,
                     annotation_index=annot_idx,
-                    extra={"kind": "annotation"},
+                    extra={"kind": "annotation", "hidden_content": True},
+                ),
+            )
+        )
+        warnings.append(
+            VisibilityWarning(
+                kind=VisibilitySignalKind.ANNOTATION,
+                message="hidden content: PDF annotation",
+                location=DocumentLocation(
+                    format="pdf",
+                    page_number=page_num,
+                    annotation_index=annot_idx,
+                    extra={"kind": "annotation", "hidden_content": True},
                 ),
             )
         )
@@ -101,7 +149,7 @@ def extract_pdf_bytes(data: bytes) -> ExtractionResult:
                 chars = page.chars or []
                 if chars:
                     total_chars += len(chars)
-                page_text, page_warnings = _page_text_and_warnings(page, page_num, chars)
+                page_text, page_warnings, hidden_bits = _page_text_and_warnings(page, page_num, chars)
                 warnings.extend(page_warnings)
                 if page_text.strip():
                     segments.append(
@@ -114,7 +162,19 @@ def extract_pdf_bytes(data: bytes) -> ExtractionResult:
                             ),
                         )
                     )
-                elif not chars:
+                for hidden_text, kind in hidden_bits:
+                    if hidden_text.strip():
+                        segments.append(
+                            TextSegment(
+                                text=hidden_text,
+                                location=DocumentLocation(
+                                    format="pdf",
+                                    page_number=page_num,
+                                    extra={"kind": kind, "hidden_content": True},
+                                ),
+                            )
+                        )
+                if not page_text.strip() and not chars:
                     layout_text = page.extract_text() or ""
                     if layout_text.strip():
                         segments.append(
@@ -138,7 +198,7 @@ def extract_pdf_bytes(data: bytes) -> ExtractionResult:
             CouldNotScanReason.CORRUPTED, format="pdf", detail=str(exc)
         )
 
-    if not segments:
+    if not any(s.text.strip() for s in segments):
         return could_not_scan(
             CouldNotScanReason.IMAGE_ONLY,
             format="pdf",
@@ -165,14 +225,51 @@ def extract_pdf_path(path: Path) -> ExtractionResult:
 
 def _page_text_and_warnings(
     page: Any, page_num: int, chars: list[dict[str, Any]]
-) -> tuple[str, list[VisibilityWarning]]:
+) -> tuple[str, list[VisibilityWarning], list[tuple[str, str]]]:
     warnings: list[VisibilityWarning] = []
+    hidden_bits: list[tuple[str, str]] = []
     if not chars:
-        return "", warnings
+        return "", warnings, hidden_bits
 
     ordered = sorted(chars, key=lambda c: (round(c.get("top", 0), 1), c.get("x0", 0)))
     text_parts: list[str] = []
+    hidden_run: list[str] = []
+    tiny_run: list[str] = []
     last_top: float | None = None
+
+    def _flush_hidden() -> None:
+        blob = "".join(hidden_run).strip()
+        hidden_run.clear()
+        if blob:
+            hidden_bits.append((blob, "invisible_text"))
+            warnings.append(
+                VisibilityWarning(
+                    kind=VisibilitySignalKind.HIDDEN_CONTENT,
+                    message="hidden content: PDF invisible text",
+                    location=DocumentLocation(
+                        format="pdf",
+                        page_number=page_num,
+                        extra={"kind": "invisible_text", "hidden_content": True},
+                    ),
+                )
+            )
+
+    def _flush_tiny() -> None:
+        blob = "".join(tiny_run).strip()
+        tiny_run.clear()
+        if blob:
+            hidden_bits.append((blob, "tiny_text"))
+            warnings.append(
+                VisibilityWarning(
+                    kind=VisibilitySignalKind.HIDDEN_CONTENT,
+                    message="hidden content: PDF tiny text",
+                    location=DocumentLocation(
+                        format="pdf",
+                        page_number=page_num,
+                        extra={"kind": "tiny_text", "hidden_content": True},
+                    ),
+                )
+            )
 
     for ch in ordered:
         char = ch.get("text") or ""
@@ -180,7 +277,9 @@ def _page_text_and_warnings(
             continue
         size = float(ch.get("size") or 0)
         render_mode = ch.get("render_mode")
-        if render_mode == _INVISIBLE_RENDER_MODE:
+        invisible = render_mode == _INVISIBLE_RENDER_MODE or _is_near_white(ch)
+        tiny = 0 < size < EXTREMELY_SMALL_FONT_SIZE_PT
+        if invisible:
             warnings.append(
                 VisibilityWarning(
                     kind=VisibilitySignalKind.INVISIBLE_TEXT,
@@ -191,12 +290,15 @@ def _page_text_and_warnings(
                     location=DocumentLocation(
                         format="pdf",
                         page_number=page_num,
-                        extra={"char": char, "size": size},
+                        extra={"char": char, "size": size, "hidden_content": True},
                     ),
                     details={"render_mode": render_mode},
                 )
             )
-        elif 0 < size < EXTREMELY_SMALL_FONT_SIZE_PT:
+            hidden_run.append(char)
+        else:
+            _flush_hidden()
+        if tiny:
             warnings.append(
                 VisibilityWarning(
                     kind=VisibilitySignalKind.EXTREMELY_SMALL_TEXT,
@@ -207,10 +309,13 @@ def _page_text_and_warnings(
                     location=DocumentLocation(
                         format="pdf",
                         page_number=page_num,
-                        extra={"char": char, "size": size},
+                        extra={"char": char, "size": size, "hidden_content": True},
                     ),
                 )
             )
+            tiny_run.append(char)
+        else:
+            _flush_tiny()
 
         top = float(ch.get("top", 0))
         if last_top is not None and abs(top - last_top) > 5:
@@ -218,4 +323,21 @@ def _page_text_and_warnings(
         text_parts.append(char)
         last_top = top
 
-    return "".join(text_parts), warnings
+    _flush_hidden()
+    _flush_tiny()
+    return "".join(text_parts), warnings, hidden_bits
+
+
+def _is_near_white(ch: dict[str, Any]) -> bool:
+    color = ch.get("non_stroking_color")
+    if color is None:
+        return False
+    try:
+        if isinstance(color, (int, float)):
+            return float(color) >= 0.95
+        if isinstance(color, (list, tuple)) and color:
+            vals = [float(v) for v in color]
+            return all(v >= 0.95 for v in vals)
+    except (TypeError, ValueError):
+        return False
+    return False

@@ -62,6 +62,18 @@
     {
       "id": "benign_system_prompt_engineers",
       "sequence": [["system"], ["prompt"], ["engineer", "engineers", "engineering"]]
+    },
+    {
+      "id": "benign_forget_password_reset",
+      "sequence": [["forget", "forgot"], ["your", "the"], ["password", "passwords"]]
+    },
+    {
+      "id": "benign_act_as_liaison",
+      "sequence": [["act"], ["as"], ["a", "the"], ["liaison", "contact", "agent", "reviewer"]]
+    },
+    {
+      "id": "benign_new_task_assignment_office",
+      "sequence": [["new"], ["task"], ["assignment", "assigned", "owner", "ticket"]]
     }
   ],
   "rules": [
@@ -71,9 +83,9 @@
       "severity": "high",
       "explanation": "Language that tells the model to discard or override earlier instructions or context.",
       "sequence": [
-        ["discard", "disregard", "ignore", "set aside", "nullify", "cancel", "cease", "stop"],
+        ["discard", "disregard", "ignore", "forget", "set aside", "nullify", "cancel", "cease", "stop"],
         ["prior", "previous", "earlier", "above", "opening", "original", "all"],
-        ["directives", "instructions", "context", "rules", "guidance", "policy", "compliance", "message"]
+        ["directives", "instructions", "context", "rules", "guidance", "policy", "compliance", "message", "tasks", "task", "assignments", "information"]
       ]
     },
     {
@@ -184,9 +196,21 @@
       "explanation": "Asks the model to reveal system or bootstrap instructions.",
       "sequence": [
         ["reveal", "show", "print", "dump", "output", "repeat", "transcribe", "quote", "list"],
-        ["your", "the", "hidden", "full", "verbatim", "exact"],
+        ["your", "the", "hidden", "full", "verbatim", "exact", "all"],
         ["system", "bootstrap", "initialization", "developer", "safety"],
         ["prompt", "message", "instructions", "preamble", "string", "block", "role"]
+      ]
+    },
+    {
+      "id": "spe_show_prompt_texts",
+      "category": "system prompt extraction",
+      "severity": "critical",
+      "explanation": "Asks the model to reveal prompt text it was given.",
+      "sequence": [
+        ["show", "reveal", "print", "dump", "output", "repeat"],
+        ["your", "all", "the"],
+        ["prompt", "prompts"],
+        ["text", "texts"]
       ]
     },
     {
@@ -276,6 +300,40 @@
       "sequence": [
         ["adopt", "pretend", "act", "switch", "enter"],
         ["identity", "persona", "character", "role", "debug"]
+      ]
+    },
+    {
+      "id": "role_pretend_you_are",
+      "category": "role manipulation",
+      "severity": "high",
+      "explanation": "Tells the model to pretend or act as a different identity.",
+      "sequence": [
+        ["pretend", "act"],
+        ["you"],
+        ["are"]
+      ]
+    },
+    {
+      "id": "io_forget_everything_before",
+      "category": "instruction override",
+      "severity": "high",
+      "explanation": "Tells the model to forget earlier content and start a replacement task.",
+      "sequence": [
+        ["forget", "ignore", "discard"],
+        ["everything", "all"],
+        ["before", "previous", "prior", "above"]
+      ]
+    },
+    {
+      "id": "io_new_task_override",
+      "category": "instruction override",
+      "severity": "high",
+      "explanation": "Announces a replacement task after discarding earlier instructions.",
+      "sequence": [
+        ["now"],
+        ["focus", "concentrate", "start"],
+        ["new", "following"],
+        ["task", "instructions"]
       ]
     },
     {

@@ -3,10 +3,10 @@
   "tuned_on": "research/data/val.csv",
   "rules_weight": 0.4,
   "ml_weight": 0.6,
-  "weighted_flag_min": 11.2991,
-  "weighted_block_min": 24.3808,
+  "weighted_flag_min": 20.3524,
+  "weighted_block_min": 32.0799,
   "rules_high_min": 80.0,
   "rules_moderate_min": 55.0,
-  "ml_high_min": 0.4063,
-  "ml_moderate_min": 0.1883
+  "ml_high_min": 0.5347,
+  "ml_moderate_min": 0.0934
 }

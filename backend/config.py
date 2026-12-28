@@ -13,7 +13,7 @@ DEFAULT_PORT = 5000
 # Align with security_engine.extraction.DEFAULT_MAX_BYTES; enforce at the API too.
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 MAX_TEXT_CHARS = 500_000
-ALLOWED_SUFFIXES = frozenset({".txt", ".text", ".pdf", ".docx"})
+ALLOWED_SUFFIXES = frozenset({".txt", ".text", ".pdf", ".docx", ".html", ".htm"})
 
 VALID_STRATEGIES = frozenset({"weighted", "either_confident"})
 

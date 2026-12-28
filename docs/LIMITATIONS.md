@@ -12,7 +12,7 @@ AgentShield is a **risk-reduction layer** for English text and supported documen
 |------------|--------|
 | **Not omniscient** | Novel, paraphrased, multilingual, or multimodal attacks can pass even when rules and models run successfully. |
 | **Not a host sandbox** | Files read via shell, native file tools, browser, or other MCP tools **bypass** AgentShield unless those tools are disabled or restricted in the host. |
-| **Not all file types** | Supported uploads/reads: `.txt`, `.text`, `.pdf`, `.docx` (plus pasted text). Other formats are out of scope unless converted externally. |
+| **Not all file types** | Supported uploads/reads: `.txt`, `.text`, `.pdf`, `.docx`, `.html`, `.htm` (plus pasted text). Other formats are out of scope unless converted externally. |
 | **Not unbounded size** | Pasted text and file byte limits apply (see API/README). Oversize or malformed inputs are refused or fail closed rather than silently passed through. |
 | **Not offline anomaly detection** | Behavior after a successful **allow** (tool misuse, network calls) is outside the scanner. |
 | **Not training-data independent** | ML components reflect their training corpora; held-out and dev sets were authored by this project, not collected as an independent third-party benchmark. |

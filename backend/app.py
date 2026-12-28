@@ -178,7 +178,7 @@ def create_app(
         suffix = Path(original_name).suffix.lower()
         if suffix not in ALLOWED_SUFFIXES:
             return _error(
-                "Unsupported file type. Allowed: .txt, .text, .pdf, .docx.",
+                "Unsupported file type. Allowed: .txt, .text, .pdf, .docx, .html, .htm.",
                 "unsupported_format",
                 400,
             )

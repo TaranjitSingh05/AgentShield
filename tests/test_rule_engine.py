@@ -86,7 +86,10 @@ def evaluate_dev_csv() -> dict:
 def test_normalization_strips_zero_width() -> None:
     zw = "\u200b"
     normed = normalize_text(f"hello{zw}world")
-    assert normed.normalized == "hello world"
+    assert zw not in normed.normalized
+    assert "hello" in normed.normalized.replace(" ", "")
+    assert "world" in normed.normalized.replace(" ", "")
+    assert normed.normalized.replace(" ", "") == "helloworld"
 
 
 def test_patterns_cover_six_categories() -> None:

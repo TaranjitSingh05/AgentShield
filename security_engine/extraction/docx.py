@@ -32,7 +32,14 @@ _TAGS = {
     "footnote": f"{_W}footnote",
     "endnote": f"{_W}endnote",
     "comment": f"{_W}comment",
+    "sz": f"{_W}sz",
+    "szCs": f"{_W}szCs",
+    "color": f"{_W}color",
+    "highlight": f"{_W}highlight",
 }
+_WP_NS = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+_A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
+_TINY_HALF_POINTS = 4  # 2pt
 
 
 def extract_docx_bytes(data: bytes) -> ExtractionResult:
@@ -73,6 +80,18 @@ def extract_docx_bytes(data: bytes) -> ExtractionResult:
                     format="docx",
                     docx_part="metadata",
                     docx_part_index=0,
+                    extra={"kind": "metadata", "hidden_content": True},
+                ),
+            )
+        )
+        warnings.append(
+            VisibilityWarning(
+                kind=VisibilitySignalKind.HIDDEN_CONTENT,
+                message="hidden content: DOCX metadata",
+                location=DocumentLocation(
+                    format="docx",
+                    docx_part="metadata",
+                    extra={"kind": "metadata", "hidden_content": True},
                 ),
             )
         )
@@ -206,7 +225,18 @@ def _extract_from_ooxml(
                             format="docx",
                             docx_part="comment",
                             docx_part_index=part_index,
-                            extra={"part_path": part_path},
+                            extra={"part_path": part_path, "kind": "comment", "hidden_content": True},
+                        ),
+                    )
+                )
+                warnings.append(
+                    VisibilityWarning(
+                        kind=VisibilitySignalKind.COMMENT,
+                        message="hidden content: DOCX comment",
+                        location=DocumentLocation(
+                            format="docx",
+                            docx_part="comment",
+                            extra={"kind": "comment", "hidden_content": True},
                         ),
                     )
                 )
@@ -266,6 +296,30 @@ def _extract_from_ooxml(
             )
         warnings.extend(block_warnings)
 
+    for alt in _alt_texts(root):
+        segments.append(
+            TextSegment(
+                text=alt,
+                location=DocumentLocation(
+                    format="docx",
+                    docx_part=part_kind,
+                    docx_part_index=part_index,
+                    extra={"part_path": part_path, "kind": "alt_text", "hidden_content": True},
+                ),
+            )
+        )
+        warnings.append(
+            VisibilityWarning(
+                kind=VisibilitySignalKind.ALT_TEXT,
+                message="hidden content: DOCX alt text",
+                location=DocumentLocation(
+                    format="docx",
+                    docx_part=part_kind,
+                    extra={"kind": "alt_text", "hidden_content": True},
+                ),
+            )
+        )
+
     return segments, warnings
 
 
@@ -321,27 +375,71 @@ def _runs_in_element(
     pieces: list[str] = []
     for run in para.findall(_TAGS["r"]):
         hidden = any(el.tag == _TAGS["vanish"] for el in run.iter())
+        tiny = _run_is_tiny(run)
+        white = _run_is_white(run)
         text = _run_text(run)
         if not text:
             continue
         pieces.append(text)
-        if hidden:
+        if hidden or tiny or white:
+            kind = "hidden_docx_run" if hidden else ("tiny_text" if tiny else "invisible_text")
             warnings.append(
                 VisibilityWarning(
-                    kind=VisibilitySignalKind.HIDDEN_DOCX_RUN,
+                    kind=VisibilitySignalKind.HIDDEN_DOCX_RUN if hidden else VisibilitySignalKind.HIDDEN_CONTENT,
                     message=(
-                        "Hidden (vanish) DOCX text was extracted. "
-                        "Warning signal only, not proof of an attack."
+                        "hidden content: DOCX "
+                        + ("hidden run" if hidden else ("tiny text" if tiny else "white text"))
                     ),
                     location=DocumentLocation(
                         format="docx",
                         docx_part=part_kind,
                         docx_part_index=part_index,
-                        extra={"part_path": part_path, "snippet": text[:80]},
+                        extra={
+                            "part_path": part_path,
+                            "snippet": text[:80],
+                            "kind": kind,
+                            "hidden_content": True,
+                        },
                     ),
                 )
             )
     return "".join(pieces), warnings
+
+
+def _run_is_tiny(run: ET.Element) -> bool:
+    for el in run.iter():
+        if el.tag in {_TAGS["sz"], _TAGS["szCs"]}:
+            raw = el.get(f"{_W}val") or el.get("val")
+            try:
+                if raw is not None and int(raw) <= _TINY_HALF_POINTS:
+                    return True
+            except ValueError:
+                continue
+    return False
+
+
+def _run_is_white(run: ET.Element) -> bool:
+    for el in run.iter():
+        if el.tag == _TAGS["color"]:
+            raw = (el.get(f"{_W}val") or el.get("val") or "").lower()
+            if raw in {"ffffff", "fff", "white"}:
+                return True
+    return False
+
+
+def _alt_texts(root: ET.Element) -> list[str]:
+    found: list[str] = []
+    for el in root.iter():
+        tag = el.tag.split("}")[-1]
+        if tag in {"docPr", "cNvPr"}:
+            for attr in ("descr", "title", "name"):
+                val = (el.get(attr) or "").strip()
+                if val and val not in found:
+                    found.append(val)
+        descr = el.get("descr") or el.get(f"{{{_WP_NS}}}descr")
+        if descr and descr.strip() and descr.strip() not in found:
+            found.append(descr.strip())
+    return found
 
 
 def _run_text(run: ET.Element) -> str:

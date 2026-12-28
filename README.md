@@ -8,7 +8,7 @@ It **reduces risk** from known injection patterns and many malicious phrasings. 
 
 ## What it can do
 
-- Scan **`.txt` / `.text`**, **`.pdf`**, **`.docx`**, and pasted text on your PC (default file size cap **25 MB**, pasted text cap **500,000** characters).
+- Scan **`.txt` / `.text`**, **`.pdf`**, **`.docx`**, **`.html` / `.htm`**, and pasted text on your PC (default file size cap **25 MB**, pasted text cap **500,000** characters).
 - Use a **fail-closed** posture: if extraction or scanning fails, times out, or is unclear, content is **not** treated as safe or forwarded as approved input.
 - Show **allow / flag / block** with rule explanations when a pattern matches.
 - Restrict MCP reads to **folders you approve** (no symlink/junction follow, no `..` traversal).
@@ -91,7 +91,7 @@ No. Do not say or assume that. It **reduces risk**. See [docs/LIMITATIONS.md](do
 No. Scanning runs on your machine. See [PRIVACY.md](PRIVACY.md).
 
 **Which files can it read?**  
-`.txt`, `.text`, `.pdf`, `.docx`, plus pasted text. Default maximum file size is 25 MB.
+`.txt`, `.text`, `.pdf`, `.docx`, `.html`, `.htm`, plus pasted text. Default maximum file size is 25 MB.
 
 **Why did a harmless sentence get flagged?**  
 Hybrids trade misses for false alarms. Educational text that talks about injections or “ignore previous instructions” often **flags**. Review flags; do not auto-allow them.

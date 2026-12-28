@@ -12,9 +12,11 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.svm import LinearSVC
 
+from security_engine.ml_engine.augment import assert_safe_training_path, augment_training_rows
 from security_engine.ml_engine.classifier import SklearnTextClassifier, TextClassifier
 from security_engine.ml_engine.data import load_split_csv
 from security_engine.ml_engine.metrics import ValidationMetrics, compute_validation_metrics
+from security_engine.text_prep import prepare_for_detection
 from security_engine.ml_engine.transformer_classifier import (
     DEFAULT_PRETRAINED_ARTIFACT_NAME,
     DEFAULT_PRETRAINED_MODEL_ID,
@@ -90,14 +92,22 @@ def train_and_evaluate(
 ) -> dict[str, Any]:
     artifacts_dir.mkdir(parents=True, exist_ok=True)
     np.random.seed(random_seed)
+    assert_safe_training_path(Path(train_csv))
+    assert_safe_training_path(Path(val_csv))
 
-    x_train, y_train = load_split_csv(train_csv)
-    x_val, y_val = load_split_csv(val_csv)
+    x_train_raw, y_train = load_split_csv(train_csv)
+    x_val_raw, y_val = load_split_csv(val_csv)
+    x_train_aug, y_train_aug = augment_training_rows(x_train_raw, y_train)
+    x_train = [prepare_for_detection(t) or t for t in x_train_aug]
+    y_train = y_train_aug
+    x_val = x_val_raw
 
     results: dict[str, Any] = {
         "random_seed": random_seed,
-        "train_rows": len(x_train),
+        "train_rows": len(x_train_raw),
+        "train_rows_augmented": len(x_train),
         "val_rows": len(x_val),
+        "augmentation": "disguised variants generated from the training split only",
         "models": {},
     }
 

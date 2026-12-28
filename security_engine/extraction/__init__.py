@@ -5,6 +5,7 @@ from typing import BinaryIO
 
 from security_engine.extraction.chunking import chunk_text
 from security_engine.extraction.docx import extract_docx_bytes, extract_docx_path
+from security_engine.extraction.html import extract_html_bytes, extract_html_path
 from security_engine.extraction.pdf import extract_pdf_bytes, extract_pdf_path
 from security_engine.extraction.txt import extract_txt_bytes, extract_txt_path
 from security_engine.extraction.types import (
@@ -23,6 +24,8 @@ _FORMAT_SUFFIXES = {
     ".text": "txt",
     ".pdf": "pdf",
     ".docx": "docx",
+    ".html": "html",
+    ".htm": "html",
 }
 
 
@@ -34,7 +37,7 @@ def extract_document(
     chunk_size: int = DEFAULT_CHUNK_SIZE,
     chunk_overlap: int = DEFAULT_CHUNK_OVERLAP,
 ) -> ExtractionResult:
-    """Extract text from PDF, TXT, or DOCX with chunking and fail-closed error handling."""
+    """Extract text from PDF, TXT, DOCX, or HTML with chunking and fail-closed error handling."""
     data, name = _read_source(source, filename)
 
     if len(data) == 0:
@@ -62,6 +65,8 @@ def extract_document(
         result = extract_pdf_bytes(data)
     elif fmt == "docx":
         result = extract_docx_bytes(data)
+    elif fmt == "html":
+        result = extract_html_bytes(data)
     else:
         return could_not_scan(CouldNotScanReason.UNSUPPORTED_FORMAT, format=fmt)
 
@@ -127,6 +132,8 @@ __all__ = [
     "ScanOutcome",
     "extract_docx_bytes",
     "extract_docx_path",
+    "extract_html_bytes",
+    "extract_html_path",
     "extract_document",
     "extract_document_path",
     "extract_pdf_bytes",

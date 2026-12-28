@@ -32,7 +32,7 @@ DEFAULT_API_URL = "http://127.0.0.1:5000"
 # Keep aligned with backend.config (the API rejects anything larger).
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 MAX_TEXT_CHARS = 500_000
-ALLOWED_SUFFIXES = frozenset({".txt", ".text", ".pdf", ".docx"})
+ALLOWED_SUFFIXES = frozenset({".txt", ".text", ".pdf", ".docx", ".html", ".htm"})
 
 PREVIEW_CHARS = 400
 DISCLAIMER = (
