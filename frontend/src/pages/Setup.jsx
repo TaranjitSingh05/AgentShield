@@ -207,6 +207,14 @@ export function Setup() {
     <>
       <h1>{setupComplete ? "Setup again" : "Welcome to AgentShield"}</h1>
       <p className="lede">A short setup so you never need to edit config files by hand.</p>
+      <ol className="steps compact">
+        {STEPS.map((item, index) => (
+          <li key={item.title} className={index < step ? "done" : index === step ? "current" : ""}>
+            <span className="step-mark" aria-hidden="true">{index < step ? "✓" : String(index + 1)}</span>
+            <span>{item.title}</span>
+          </li>
+        ))}
+      </ol>
       <section className="panel">
         <h2>{intro.title}</h2>
         <p>{intro.body}</p>

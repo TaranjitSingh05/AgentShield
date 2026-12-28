@@ -98,6 +98,9 @@ test("routes and in-memory previews stay out of the address bar payload", () => 
   assert.deepEqual(parseHash("#/report/abc-def"), { name: "report", id: "abc-def" });
   assert.deepEqual(parseHash("#/watched"), { name: "watched" });
   assert.deepEqual(parseHash("#/quarantine"), { name: "quarantine" });
+  assert.deepEqual(parseHash("#/research"), { name: "advanced", section: "research" });
+  assert.deepEqual(parseHash("#/settings"), { name: "advanced", section: "settings" });
+  assert.deepEqual(parseHash("#/advanced"), { name: "advanced", section: "hub" });
   assert.equal(parseHash("#/nope").name, "overview");
   clearPreviews();
   rememberScan("scan-1", "<b>not html</b>");

@@ -18,15 +18,16 @@ import { BarChart } from "../components/BarChart.jsx";
 import { Disclaimer } from "../components/Disclaimer.jsx";
 import { ErrorNote } from "../components/ErrorNote.jsx";
 
-export function Research() {
+export function Research({ embedded = false }) {
   const version = useSessionVersion();
   const state = useAsync(() => api.comparison(), [version]);
   const data = state.data;
+  const Heading = embedded ? "h2" : "h1";
 
   return (
     <>
-      <h1>Research comparison</h1>
-      <p className="lede">Charts read precomputed metrics from the API. They do not rescore documents in the browser.</p>
+      <Heading>Research comparison</Heading>
+      <p className="lede">Charts from saved experiment files. They do not re-check your documents.</p>
       {state.loading ? <p role="status">Loading research comparison…</p> : null}
       <ErrorNote error={state.error} />
       {data ? (

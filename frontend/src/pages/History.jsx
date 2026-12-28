@@ -1,113 +1,142 @@
 import { useState } from "react";
 import { api } from "../domain/api.js";
-import { strategyLabel } from "../domain/labels.js";
-import { normalizeList, strategyOptions } from "../domain/view.js";
+import { activityDetail } from "../domain/explain.js";
+import { asText, formatWhen, normalizeList } from "../domain/view.js";
 import { useAsync } from "../hooks/useAsync.js";
 import { useSessionVersion } from "../hooks/useSessionVersion.js";
+import { DecisionMark } from "../components/DecisionMark.jsx";
+import { EmptyState } from "../components/EmptyState.jsx";
 import { ErrorNote } from "../components/ErrorNote.jsx";
-import { ScanTable } from "../components/ScanTable.jsx";
+import { ResultCard } from "../components/ResultCard.jsx";
+import { ShareActions } from "../components/ShareActions.jsx";
 
-const EMPTY = { decision: "", status: "", source_type: "", strategy: "", q: "" };
+const FILTERS = [
+  { id: "", label: "All" },
+  { id: "block", label: "Blocked" },
+  { id: "flag", label: "Needs review" },
+  { id: "allow", label: "Allowed" },
+];
+
 const PAGE_SIZE = 20;
 
 export function History() {
   const version = useSessionVersion();
-  const meta = useAsync(() => api.meta(), [version]);
-  const [draft, setDraft] = useState(EMPTY);
-  const [applied, setApplied] = useState(EMPTY);
+  const [decision, setDecision] = useState("");
+  const [q, setQ] = useState("");
+  const [appliedQ, setAppliedQ] = useState("");
   const [page, setPage] = useState(0);
-  const query = { ...applied, limit: PAGE_SIZE, offset: page * PAGE_SIZE };
-  const state = useAsync(() => api.listResults(query).then(normalizeList), [version, page, applied.decision, applied.status, applied.source_type, applied.strategy, applied.q]);
-  const options = strategyOptions(meta.data);
+  const [openId, setOpenId] = useState("");
+  const query = { decision, q: appliedQ, limit: PAGE_SIZE, offset: page * PAGE_SIZE };
+  const state = useAsync(async () => {
+    const list = normalizeList(await api.listResults(query));
+    const details = await Promise.all(
+      list.results.map((row) => api.result(asText(row.id)).catch(() => null)),
+    );
+    return {
+      total: list.total,
+      results: list.results.map((row, index) => ({ ...row, detail: details[index] })),
+    };
+  }, [version, page, decision, appliedQ]);
+  const detail = useAsync(() => (openId ? api.result(openId) : Promise.resolve(null)), [openId, version]);
   const total = state.data ? state.data.total : 0;
   const start = total === 0 ? 0 : page * PAGE_SIZE + 1;
   const end = Math.min(total, (page + 1) * PAGE_SIZE);
 
-  function update(name, value) {
-    setDraft((current) => ({ ...current, [name]: value }));
-  }
-
-  function onSubmit(event) {
+  function applySearch(event) {
     event.preventDefault();
     setPage(0);
-    setApplied(draft);
-  }
-
-  function clearFilters() {
-    setDraft(EMPTY);
-    setApplied(EMPTY);
-    setPage(0);
+    setAppliedQ(q);
   }
 
   return (
     <>
-      <h1>Scan history</h1>
-      <p className="lede">Filter stored scans by decision, status, source, strategy, file name, or scan id.</p>
-      <form className="filters panel" onSubmit={onSubmit}>
+      <h1>Activity</h1>
+      <p className="lede wide">Everything AgentShield has checked on this PC, in plain language.</p>
+      <div className="filter-pills" role="tablist" aria-label="Filter by outcome">
+        {FILTERS.map((item) => (
+          <button
+            key={item.id || "all"}
+            type="button"
+            role="tab"
+            aria-selected={decision === item.id}
+            className={decision === item.id ? "pill active" : "pill"}
+            onClick={() => {
+              setDecision(item.id);
+              setPage(0);
+              setOpenId("");
+            }}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <form className="search-row" onSubmit={applySearch}>
         <label>
-          Decision
-          <select value={draft.decision} onChange={(event) => update("decision", event.target.value)}>
-            <option value="">Any</option>
-            <option value="allow">Allowed</option>
-            <option value="flag">Flagged</option>
-            <option value="block">Blocked</option>
-          </select>
-        </label>
-        <label>
-          Status
-          <select value={draft.status} onChange={(event) => update("status", event.target.value)}>
-            <option value="">Any</option>
-            <option value="ok">OK</option>
-            <option value="failed">Failed</option>
-          </select>
-        </label>
-        <label>
-          Source
-          <select value={draft.source_type} onChange={(event) => update("source_type", event.target.value)}>
-            <option value="">Any</option>
-            <option value="text">Text</option>
-            <option value="file">File</option>
-            <option value="watcher">Watcher</option>
-          </select>
-        </label>
-        <label>
-          Strategy
-          <select value={draft.strategy} onChange={(event) => update("strategy", event.target.value)}>
-            <option value="">Any</option>
-            {options.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label || strategyLabel(option.value)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="span-2">
           Search
           <input
-            value={draft.q}
-            onChange={(event) => update("q", event.target.value)}
-            placeholder="File name or scan id"
+            value={q}
+            onChange={(event) => setQ(event.target.value)}
+            placeholder="File name"
             maxLength={200}
           />
         </label>
-        <div className="actions span-2">
-          <button type="submit">Apply filters</button>
-          <button type="button" className="secondary" onClick={clearFilters}>
-            Clear filters
-          </button>
-        </div>
+        <button type="submit">Search</button>
       </form>
       <ErrorNote error={state.error} />
-      {state.loading ? <p role="status">Loading scan history…</p> : null}
-      {state.data ? (
-        <section className="panel">
+      {state.loading ? <p role="status">Loading activity…</p> : null}
+      {state.data && state.data.results.length === 0 ? (
+        <EmptyState
+          title="Nothing in this list"
+          body="Check a file or paste text on Home. Blocked, needs-review, and allowed checks will show up here."
+          action={<a className="button" href="#/scan">Check a file</a>}
+        />
+      ) : null}
+      {state.data && state.data.results.length ? (
+        <section>
           <p className="muted">
             Showing {start}–{end} of {total}
           </p>
-          <ScanTable rows={state.data.results} />
+          <ul className="expand-list">
+            {state.data.results.map((row) => {
+              const id = asText(row.id);
+              const open = openId === id;
+              return (
+                <li key={id} className="expand-row">
+                  <button
+                    type="button"
+                    className="expand-toggle"
+                    aria-expanded={open}
+                    onClick={() => setOpenId(open ? "" : id)}
+                  >
+                    <DecisionMark decision={row.decision} status={row.status} />
+                    <span className="expand-copy">
+                      <strong>{activityDetail(row, row.detail)}</strong>
+                      <span className="muted">{formatWhen(row.created_at)}</span>
+                    </span>
+                  </button>
+                  {open ? (
+                    <div className="expand-body">
+                      {detail.loading ? <p role="status">Loading this result…</p> : null}
+                      <ErrorNote error={detail.error} />
+                      {detail.data ? (
+                        <>
+                          <ResultCard report={detail.data} />
+                          <p>
+                            <a href={`#/report/${encodeURIComponent(id)}`}>Open as its own page</a>
+                          </p>
+                        </>
+                      ) : (
+                        <ShareActions detail={row} />
+                      )}
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
           <div className="actions">
             <button type="button" className="secondary" disabled={page === 0} onClick={() => setPage((current) => current - 1)}>
-              Previous page
+              Previous
             </button>
             <button
               type="button"
@@ -115,7 +144,7 @@ export function History() {
               disabled={end >= total}
               onClick={() => setPage((current) => current + 1)}
             >
-              Next page
+              Next
             </button>
           </div>
         </section>

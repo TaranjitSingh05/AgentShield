@@ -5,13 +5,17 @@ export function parseHash(hash) {
   if (parts.length === 0) return { name: "overview" };
   const head = parts[0];
   if (head === "scan") return { name: "scan" };
-  if (head === "history") return { name: "history" };
-  if (head === "research") return { name: "research" };
-  if (head === "settings") return { name: "settings" };
+  if (head === "history" || head === "activity") return { name: "history" };
   if (head === "setup") return { name: "setup" };
   if (head === "connect") return { name: "connect" };
   if (head === "watched") return { name: "watched" };
   if (head === "quarantine") return { name: "quarantine" };
+  if (head === "research") return { name: "advanced", section: "research" };
+  if (head === "settings") return { name: "advanced", section: "settings" };
+  if (head === "advanced") {
+    const section = parts[1] === "research" || parts[1] === "settings" ? parts[1] : "hub";
+    return { name: "advanced", section };
+  }
   if (head === "report") {
     let id = "";
     try {

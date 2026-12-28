@@ -3,7 +3,7 @@ import { desktopBridge } from "../domain/desktop.js";
 import { PlainText } from "../components/PlainText.jsx";
 
 const WARNING =
-  "AgentShield protects only documents read through its MCP tools. Turn off or restrict your assistant's other file-reading, browser, and shell tools—or the model can bypass the guard.";
+  "AgentShield protects only documents read through its tools. Turn off or restrict your assistant's other file-reading, browser, and shell tools—or the model can skip this checkpoint.";
 
 export function Connect() {
   const bridge = desktopBridge();
@@ -18,27 +18,32 @@ export function Connect() {
   if (!bridge) {
     return (
       <>
-        <h1>Connect your AI tools</h1>
+        <h1>Connect AI tools</h1>
         <p className="banner">Open this page from the AgentShield desktop app.</p>
       </>
     );
   }
 
+  const wrote = Boolean(message);
+  const tested = Boolean(testResult && testResult.ok);
+  const step = preview ? (wrote ? (tested ? 4 : 3) : 2) : 1;
+
   async function loadPreview(target) {
     setError("");
     setMessage("");
     setConfirmPath("");
+    setTestResult(null);
     const result = await bridge.previewToolConfig(target);
     setPreview({ ...result, target });
   }
 
-  async function copyText() {
+  async function copyConfig() {
     if (!preview?.text) return;
     try {
       await navigator.clipboard.writeText(preview.text);
-      setCopyStatus("Copied to clipboard.");
+      setCopyStatus("Copied.");
     } catch {
-      setCopyStatus("Could not copy. Select the text and copy manually.");
+      setCopyStatus("Could not copy. Select the text and copy it yourself.");
     }
   }
 
@@ -93,14 +98,14 @@ export function Connect() {
       setTestResult({
         ok: result.ok,
         message: result.ok
-          ? "MCP probe passed: tools listed and a built-in scan_text check succeeded."
-          : result.mcp?.detail || "MCP probe did not pass.",
+          ? "The connection check passed."
+          : result.mcp?.detail || "The connection check did not pass.",
         checks: result.mcp?.checks,
         mcpProbe: true,
       });
-      if (!result.ok) setError(result.mcp?.detail || "MCP probe did not pass.");
+      if (!result.ok) setError(result.mcp?.detail || "The connection check did not pass.");
     } catch {
-      setError("MCP probe could not run.");
+      setError("The connection check could not run.");
     } finally {
       setBusy("");
     }
@@ -108,109 +113,107 @@ export function Connect() {
 
   return (
     <>
-      <h1>Connect your AI tools</h1>
-      <p className="lede">
-        Add AgentShield to Cursor or Claude Desktop with one click. Paths are filled in automatically—you do not need an API key.
-      </p>
+      <h1>Connect AI tools</h1>
+      <p className="lede">Four short steps. Paths are filled in for you — you do not need an API key.</p>
       <p className="banner" role="note">
         {WARNING}
       </p>
-      <section className="panel">
-        <h2>Host applications</h2>
-        <div className="actions">
-          <button type="button" onClick={() => loadPreview("cursor")}>
-            Set up Cursor
-          </button>
-          <button type="button" onClick={() => loadPreview("claude")}>
-            Set up Claude Desktop
-          </button>
-          <button type="button" className="secondary" onClick={runSelfTest} disabled={Boolean(busy)}>
-            {busy === "test" ? "Running self-test…" : "API self-test"}
-          </button>
-          <button type="button" className="secondary" onClick={runMcpProbe} disabled={Boolean(busy)}>
-            {busy === "mcp" ? "Running MCP probe…" : "MCP guard probe"}
-          </button>
-        </div>
-        {testResult ? (
-          <div className="panel" style={{ marginTop: 12 }}>
-            <h3>{testResult.mcpProbe ? "MCP guard probe" : "API self-test"}</h3>
-            <p role="status">{testResult.message}</p>
-            {testResult.mcpProbe ? (
-              <ul>
-                {testResult.checks
-                  ? Object.entries(testResult.checks).map(([key, value]) => (
-                      <li key={key}>
-                        {key}: {value ? "ok" : "failed"}
-                      </li>
-                    ))
-                  : null}
-              </ul>
+      <ol className="steps">
+        <li className={step >= 1 ? "done" : ""}>
+          <span className="step-mark" aria-hidden="true">{step > 1 ? "✓" : "1"}</span>
+          <div>
+            <h2>Choose an app</h2>
+            <div className="actions">
+              <button type="button" onClick={() => loadPreview("cursor")}>
+                Cursor
+              </button>
+              <button type="button" className="secondary" onClick={() => loadPreview("claude")}>
+                Claude Desktop
+              </button>
+            </div>
+          </div>
+        </li>
+        <li className={step >= 2 ? "done" : ""}>
+          <span className="step-mark" aria-hidden="true">{step > 2 ? "✓" : "2"}</span>
+          <div>
+            <h2>Review the file</h2>
+            {preview ? (
+              <>
+                <p className="muted">File: {preview.configPath}</p>
+                <PlainText value={preview.text} />
+                <div className="actions">
+                  <button type="button" className="secondary" onClick={copyConfig}>
+                    Copy this text
+                  </button>
+                  {copyStatus ? <span className="muted">{copyStatus}</span> : null}
+                </div>
+              </>
             ) : (
-              <ul>
-                <li>
-                  Harmless sample: {testResult.samples?.harmless?.decision || "—"} (HTTP{" "}
-                  {testResult.samples?.harmless?.status ?? "?"})
-                </li>
-                <li>
-                  Attack sample: {testResult.samples?.attack?.decision || "—"} (HTTP{" "}
-                  {testResult.samples?.attack?.status ?? "?"})
-                </li>
-              </ul>
+              <p className="muted">Pick Cursor or Claude Desktop first.</p>
             )}
           </div>
-        ) : null}
-      </section>
-      {preview ? (
-        <section className="panel">
-          <h2>{preview.target === "claude" ? "Claude Desktop" : "Cursor"} configuration</h2>
-          <p className="muted">File: {preview.configPath}</p>
-          {preview.exists ? (
-            <p className="muted">
-              This file already exists. Review the merge below, then confirm to write it. A dated backup is created first.
-            </p>
-          ) : (
-            <p className="muted">A new config file will be created.</p>
-          )}
-          <PlainText text={preview.text} />
-          <div className="actions">
-            <button type="button" className="secondary" onClick={copyText}>
-              Copy config
-            </button>
-            {copyStatus ? <span className="muted">{copyStatus}</span> : null}
+        </li>
+        <li className={step >= 3 ? "done" : ""}>
+          <span className="step-mark" aria-hidden="true">{step > 3 ? "✓" : "3"}</span>
+          <div>
+            <h2>Save it</h2>
+            {preview ? (
+              <>
+                {preview.exists ? (
+                  <div className="confirm-row">
+                    <input
+                      id="confirm-config"
+                      type="checkbox"
+                      checked={confirmPath === preview.configPath}
+                      onChange={(event) => setConfirmPath(event.target.checked ? preview.configPath : "")}
+                    />
+                    <label htmlFor="confirm-config">
+                      I understand this will update my existing config (a backup is created first).
+                    </label>
+                  </div>
+                ) : (
+                  <p className="muted">A new config file will be created.</p>
+                )}
+                <button
+                  type="button"
+                  onClick={applyConfig}
+                  disabled={busy === "apply" || (preview.exists && confirmPath !== preview.configPath)}
+                >
+                  {busy === "apply" ? "Saving…" : preview.exists ? "Update config file" : "Create config file"}
+                </button>
+              </>
+            ) : (
+              <p className="muted">Review the file before saving.</p>
+            )}
           </div>
-          {preview.exists ? (
-            <div className="confirm-row">
-              <input
-                id="confirm-config"
-                type="checkbox"
-                checked={confirmPath === preview.configPath}
-                onChange={(event) => setConfirmPath(event.target.checked ? preview.configPath : "")}
-              />
-              <label htmlFor="confirm-config">
-                I understand this will update my existing config (a backup is created first).
-              </label>
+        </li>
+        <li className={tested ? "done" : ""}>
+          <span className="step-mark" aria-hidden="true">{tested ? "✓" : "4"}</span>
+          <div>
+            <h2>Check it worked</h2>
+            <div className="actions">
+              <button type="button" className="secondary" onClick={runSelfTest} disabled={Boolean(busy)}>
+                {busy === "test" ? "Checking…" : "Check the scan service"}
+              </button>
+              <button type="button" className="secondary" onClick={runMcpProbe} disabled={Boolean(busy)}>
+                {busy === "mcp" ? "Checking…" : "Check the AI-tool plug"}
+              </button>
             </div>
-          ) : null}
-          <div className="actions">
-            <button
-              type="button"
-              onClick={applyConfig}
-              disabled={busy === "apply" || (preview.exists && confirmPath !== preview.configPath)}
-            >
-              {busy === "apply" ? "Writing…" : preview.exists ? "Update config file" : "Create config file"}
-            </button>
+            {testResult ? (
+              <p role="status">{testResult.message}</p>
+            ) : (
+              <p className="muted">After you save, run a check. Then restart Cursor or Claude Desktop.</p>
+            )}
           </div>
-        </section>
-      ) : null}
+        </li>
+      </ol>
       {error ? (
         <p className="banner" role="alert">
           {error}
         </p>
       ) : null}
       {message ? (
-        <p role="status" className="muted">
-          {message}
-        </p>
+        <p role="status">{message}</p>
       ) : null}
     </>
   );

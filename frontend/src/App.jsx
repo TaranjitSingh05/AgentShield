@@ -3,9 +3,8 @@ import { Shell } from "./components/Shell.jsx";
 import { useHashRoute } from "./hooks/useHashRoute.js";
 import { History } from "./pages/History.jsx";
 import { Overview } from "./pages/Overview.jsx";
-import { Research } from "./pages/Research.jsx";
+import { Advanced } from "./pages/Advanced.jsx";
 import { Scanner } from "./pages/Scanner.jsx";
-import { Settings } from "./pages/Settings.jsx";
 import { Setup } from "./pages/Setup.jsx";
 import { Connect } from "./pages/Connect.jsx";
 import { ThreatReport } from "./pages/ThreatReport.jsx";
@@ -14,13 +13,12 @@ import { Quarantine } from "./pages/Quarantine.jsx";
 
 export default function App() {
   const route = useHashRoute();
-  const routeKey = `${route.name}:${route.id || ""}`;
+  const routeKey = `${route.name}:${route.id || ""}:${route.section || ""}`;
   let page = <Overview />;
   if (route.name === "scan") page = <Scanner />;
   else if (route.name === "report") page = <ThreatReport scanId={route.id || ""} />;
   else if (route.name === "history") page = <History />;
-  else if (route.name === "research") page = <Research />;
-  else if (route.name === "settings") page = <Settings />;
+  else if (route.name === "advanced") page = <Advanced section={route.section || "hub"} />;
   else if (route.name === "setup") page = <Setup />;
   else if (route.name === "connect") page = <Connect />;
   else if (route.name === "watched") page = <WatchedFolders />;

@@ -9,7 +9,7 @@ import { useSessionVersion } from "../hooks/useSessionVersion.js";
 import { Disclaimer } from "../components/Disclaimer.jsx";
 import { ErrorNote } from "../components/ErrorNote.jsx";
 
-export function Settings() {
+export function Settings({ embedded = false }) {
   const desktop = isDesktopApp();
   const version = useSessionVersion();
   const described = describeSession();
@@ -67,11 +67,12 @@ export function Settings() {
     setSaved("The API key was removed from this tab session.");
   }
 
+  const Heading = embedded ? "h2" : "h1";
   return (
     <>
-      <h1>Settings</h1>
+      <Heading>Settings</Heading>
       <p className="lede">
-        Leave the API base URL empty when you use the Vite dev server or the desktop app. Requests stay on this origin, and the local server forwards them to the API.
+        Expert controls. Leave the API address empty in the desktop app. The default combination of checkers is enough for most people.
       </p>
       <Disclaimer text={metaState.data?.disclaimer} />
       <ErrorNote error={metaState.error} />
@@ -111,7 +112,7 @@ export function Settings() {
           </>
         )}
         <label>
-          Default strategy
+          How checkers are combined (strategy)
           <select value={strategy} onChange={(event) => setStrategy(event.target.value)}>
             {options.map((option) => (
               <option key={option.value} value={option.value}>

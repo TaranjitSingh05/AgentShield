@@ -1,48 +1,34 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api } from "../domain/api.js";
 import { rememberScan } from "../domain/previews.js";
-import { openRoute } from "../domain/route.js";
 import { describeSession } from "../domain/session.js";
-import { asText, strategyOptions } from "../domain/view.js";
-import { useAsync } from "../hooks/useAsync.js";
-import { useSessionVersion } from "../hooks/useSessionVersion.js";
+import { asText } from "../domain/view.js";
 import { Disclaimer } from "../components/Disclaimer.jsx";
+import { DropZone } from "../components/DropZone.jsx";
 import { ErrorNote } from "../components/ErrorNote.jsx";
-import { PlainText } from "../components/PlainText.jsx";
+import { ResultCard } from "../components/ResultCard.jsx";
 
 export function Scanner() {
-  const version = useSessionVersion();
-  const metaState = useAsync(() => api.meta(), [version]);
-  const options = strategyOptions(metaState.data);
-  const [strategy, setStrategy] = useState(() => describeSession().strategy);
   const [text, setText] = useState("");
   const [file, setFile] = useState(null);
   const [filePreview, setFilePreview] = useState("");
-  const [fileNote, setFileNote] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState(null);
+  const [result, setResult] = useState(null);
+  const [resultPreview, setResultPreview] = useState("");
 
-  useEffect(() => {
-    setStrategy(describeSession().strategy);
-  }, [version]);
-
-  async function onFile(event) {
-    const next = event.target.files && event.target.files[0] ? event.target.files[0] : null;
+  async function onFile(next) {
     setFile(next);
     setFilePreview("");
-    setFileNote("");
     if (!next) return;
     const name = next.name.toLowerCase();
     if (name.endsWith(".txt") || name.endsWith(".text")) {
       try {
         setFilePreview(await next.text());
-        setFileNote("Plain-text preview of the selected file.");
       } catch {
-        setFileNote("The file could not be read for preview. The scan can still be sent to the API.");
+        setFilePreview("");
       }
-      return;
     }
-    setFileNote("Preview stays on the file name for this type. Detector findings come back from the API after the scan.");
   }
 
   async function submitText(event) {
@@ -50,9 +36,10 @@ export function Scanner() {
     setBusy("text");
     setError(null);
     try {
-      const result = await api.scanText(text, strategy);
-      rememberScan(asText(result.id), text);
-      openRoute(`#/report/${encodeURIComponent(result.id)}`);
+      const next = await api.scanText(text, describeSession().strategy);
+      rememberScan(asText(next.id), text);
+      setResult(next);
+      setResultPreview(text);
     } catch (err) {
       setError(err);
     } finally {
@@ -63,15 +50,16 @@ export function Scanner() {
   async function submitFile(event) {
     event.preventDefault();
     if (!file) {
-      setError(new Error("Choose a file before scanning."));
+      setError(new Error("Choose a file before checking."));
       return;
     }
     setBusy("file");
     setError(null);
     try {
-      const result = await api.scanFile(file, strategy);
-      rememberScan(asText(result.id), filePreview);
-      openRoute(`#/report/${encodeURIComponent(result.id)}`);
+      const next = await api.scanFile(file, describeSession().strategy);
+      rememberScan(asText(next.id), filePreview);
+      setResult(next);
+      setResultPreview(filePreview);
     } catch (err) {
       setError(err);
     } finally {
@@ -79,53 +67,66 @@ export function Scanner() {
     }
   }
 
-  const preview = file ? filePreview : text;
-
   return (
     <>
-      <h1>Document scanner</h1>
-      <p className="lede">Send text or a file to the API. Findings are produced by the security engine on the server.</p>
-      <Disclaimer text={metaState.data?.disclaimer} />
-      <ErrorNote error={metaState.error} />
+      <h1>Check a file</h1>
+      <p className="lede">Drop a file or paste text. You will see what happened, why, and what to do next.</p>
       <ErrorNote error={error} />
-      <form className="panel form-grid" onSubmit={submitText}>
+      {busy ? <p role="status">Checking… this can take a few seconds.</p> : null}
+
+      <DropZone
+        onFile={(next) => {
+          onFile(next);
+        }}
+        disabled={Boolean(busy)}
+      >
+        <form onSubmit={submitFile}>
+          <p className="drop-label">Drop a file here</p>
+          <p className="muted">PDF, Word (.docx), or a text file.</p>
+          <label className="file-button">
+            Choose a file
+            <input
+              type="file"
+              accept=".txt,.text,.pdf,.docx"
+              onChange={(event) => onFile(event.target.files && event.target.files[0] ? event.target.files[0] : null)}
+            />
+          </label>
+          {file ? (
+            <>
+              <p>Selected: {file.name}</p>
+              <div className="actions center">
+                <button type="submit" disabled={Boolean(busy)}>
+                  {busy === "file" ? "Checking…" : "Check this file"}
+                </button>
+              </div>
+            </>
+          ) : null}
+        </form>
+      </DropZone>
+
+      <form className="panel" onSubmit={submitText}>
         <label>
-          Strategy
-          <select value={strategy} onChange={(event) => setStrategy(event.target.value)}>
-            {options.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="span-2">
-          Document text
-          <textarea value={text} onChange={(event) => setText(event.target.value)} spellCheck={false} />
+          Or paste text
+          <textarea
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            spellCheck={false}
+            placeholder="Paste the text you were about to send to an assistant"
+          />
         </label>
         <div className="actions">
           <button type="submit" disabled={Boolean(busy) || !text.trim()}>
-            {busy === "text" ? "Scanning…" : "Scan text"}
+            {busy === "text" ? "Checking…" : "Check this text"}
           </button>
         </div>
       </form>
-      <form className="panel form-grid" onSubmit={submitFile}>
-        <label className="span-2">
-          Document file
-          <input type="file" accept=".txt,.text,.pdf,.docx" onChange={onFile} />
-        </label>
-        {fileNote ? <p className="muted span-2">{fileNote}</p> : null}
-        <div className="actions">
-          <button type="submit" disabled={Boolean(busy) || !file}>
-            {busy === "file" ? "Scanning…" : "Scan file"}
-          </button>
-        </div>
-      </form>
-      <section className="panel">
-        <h2>Plain-text preview</h2>
-        <p className="muted">The preview shows the characters you entered. Markup is not interpreted.</p>
-        {preview ? <PlainText value={preview} /> : <p className="muted">Nothing to preview yet.</p>}
-      </section>
+
+      {result ? (
+        <ResultCard report={result} preview={resultPreview} />
+      ) : (
+        <p className="muted">Results appear here. You do not need to copy them into a chatbot.</p>
+      )}
+      <Disclaimer text="Detection is not guaranteed. Prompt injection is adversarial; failed or unclear scans must not be treated as safe." />
     </>
   );
 }

@@ -38,7 +38,7 @@ export function browserWindowOptions(preloadPath) {
     minHeight: 640,
     show: false,
     autoHideMenuBar: true,
-    backgroundColor: "#10140f",
+    backgroundColor: "#14120f",
     webPreferences,
   };
 }

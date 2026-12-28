@@ -7,7 +7,7 @@ export function ErrorNote({ error }) {
       <p>{message}</p>
       {unauthorized ? (
         <p>
-          <a href="#/settings">Open settings to enter the API key for this tab.</a>
+          <a href="#/advanced/settings">Open settings to enter the API key for this tab.</a>
         </p>
       ) : null}
     </div>

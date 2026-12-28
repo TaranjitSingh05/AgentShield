@@ -1,46 +1,34 @@
 import { useEffect, useState } from "react";
 import { api } from "../domain/api.js";
 import { desktopBridge } from "../domain/desktop.js";
-import { normalizeList, normalizeStats } from "../domain/view.js";
+import { activityDetail, homeStatus } from "../domain/explain.js";
+import { rememberScan } from "../domain/previews.js";
+import { openRoute } from "../domain/route.js";
+import { describeSession } from "../domain/session.js";
+import { asText, normalizeList, normalizeStats } from "../domain/view.js";
 import { useAsync } from "../hooks/useAsync.js";
 import { useSessionVersion } from "../hooks/useSessionVersion.js";
-import { Badge } from "../components/Badge.jsx";
+import { DecisionMark } from "../components/DecisionMark.jsx";
 import { Disclaimer } from "../components/Disclaimer.jsx";
+import { DropZone } from "../components/DropZone.jsx";
+import { EmptyState } from "../components/EmptyState.jsx";
 import { ErrorNote } from "../components/ErrorNote.jsx";
-import { ScanTable } from "../components/ScanTable.jsx";
-
-const STATS = [
-  ["scans", "Scans"],
-  ["allowed", "Allowed"],
-  ["flagged", "Flagged"],
-  ["blocked", "Blocked"],
-  ["failed", "Failed"],
-];
-
-function serviceTone(status) {
-  if (status === "running" || status === "ready") return "ok";
-  if (status === "checking") return "failed";
-  if (status === "error") return "critical";
-  return "failed";
-}
-
-function formatUtcTimestamp(iso) {
-  if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleString();
-  } catch {
-    return iso;
-  }
-}
+import { ResultCard } from "../components/ResultCard.jsx";
 
 export function Overview() {
   const version = useSessionVersion();
   const bridge = desktopBridge();
   const [services, setServices] = useState(null);
-  const health = useAsync(() => api.health(), [version]);
-  const statsState = useAsync(() => api.stats().then(normalizeStats), [version]);
-  const recent = useAsync(() => api.listResults({ limit: 5 }).then(normalizeList), [version]);
-  const watcher = useAsync(() => api.watcherStatus(), [version]);
+  const [reload, setReload] = useState(0);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [scanError, setScanError] = useState(null);
+  const [lastResult, setLastResult] = useState(null);
+  const [lastPreview, setLastPreview] = useState("");
+  const health = useAsync(() => api.health(), [version, reload]);
+  const statsState = useAsync(() => api.stats().then(normalizeStats), [version, reload]);
+  const recent = useAsync(hydrateRecent, [version, reload]);
+  const watcher = useAsync(() => api.watcherStatus(), [version, reload]);
   const disclaimer = statsState.data?.disclaimer || health.data?.disclaimer || "";
 
   useEffect(() => {
@@ -59,108 +47,180 @@ export function Overview() {
     };
   }, [bridge]);
 
+  const status = homeStatus({
+    health: health.data,
+    healthError: health.error,
+    services,
+    watcher: watcher.data,
+    flaggedCount: watcher.data?.flagged_count,
+    quarantineCount: watcher.data?.quarantine_count,
+  });
+
+  const actions = actionItems({ watcher: watcher.data, services, bridge });
+
+  async function runText(event) {
+    event.preventDefault();
+    await runScan(() => api.scanText(text, describeSession().strategy), text);
+  }
+
+  async function runFile(file) {
+    const preview = await filePreview(file);
+    await runScan(() => api.scanFile(file, describeSession().strategy), preview);
+  }
+
+  async function runScan(work, preview) {
+    setBusy(true);
+    setScanError(null);
+    try {
+      const result = await work();
+      rememberScan(asText(result.id), preview);
+      setLastResult(result);
+      setLastPreview(preview || "");
+    } catch (error) {
+      setScanError(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <>
-      <h1>Overview</h1>
-      <p className="lede">
-        Counts and recent scans come from the AgentShield API. The dashboard does not decide whether a document is safe.
-      </p>
-      {health.data ? <p>API status: {health.data.status === "ok" ? "OK" : health.data.status}</p> : null}
-      {services ? (
-        <section className="panel services" aria-label="Local services">
-          <h2>Desktop services</h2>
-          <ul className="service-list">
-            <li>
-              <span>Scan API (backend)</span>
-              <Badge tone={serviceTone(services.backend?.status)}>{services.backend?.status || "unknown"}</Badge>
-              {services.backend?.detail ? <span className="muted">{services.backend.detail}</span> : null}
-            </li>
-            <li>
-              <span>MCP guard</span>
-              <Badge tone={serviceTone(services.mcp?.status)}>{services.mcp?.status || "unknown"}</Badge>
-              {services.mcp?.detail ? <span className="muted">{services.mcp.detail}</span> : null}
-            </li>
-            <li>
-              <span>Folder watcher</span>
-              <Badge tone={serviceTone(watcher.data?.running ? "running" : "stopped")}>
-                {watcher.data?.running ? "running" : "stopped"}
-              </Badge>
-              <span className="muted">
-                {watcher.data
-                  ? `${watcher.data.folder_count} folder(s), ${watcher.data.flagged_count} flagged, ${watcher.data.quarantine_count} quarantined`
-                  : ""}
-              </span>
-            </li>
-          </ul>
-          {services.mcp?.lastConnectedAt ? (
-            <p className="muted">
-              Last MCP activity: {formatUtcTimestamp(services.mcp.lastConnectedAt)} (session start or last scanned tool call)
-            </p>
-          ) : (
-            <p className="muted">No MCP session recorded yet. Connect Cursor or Claude Desktop and use a guard tool.</p>
-          )}
-          {services.mcp?.recentScans?.length ? (
-            <div className="panel" style={{ marginTop: 12 }}>
-              <h3>Recent MCP scans</h3>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Time (UTC)</th>
-                    <th>Tool</th>
-                    <th>Target</th>
-                    <th>Decision</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...services.mcp.recentScans].reverse().map((row) => (
-                    <tr key={`${row.timestamp}-${row.tool}-${row.fileName}`}>
-                      <td>{row.timestamp}</td>
-                      <td>{row.tool}</td>
-                      <td>{row.fileName}</td>
-                      <td>{row.decision}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
-        </section>
-      ) : null}
+      <h1>Home</h1>
+      <p className="lede">A quick look at whether you are protected, and what to do next.</p>
       <ErrorNote error={health.error} />
-      <Disclaimer text={disclaimer} />
-      <p className="muted">
-        Failed counts stored scans whose status is failed. Allowed, flagged, and blocked follow the recorded decision, so a failed scan can also appear as blocked.
-      </p>
-      <ErrorNote error={statsState.error} />
-      {statsState.loading ? <p role="status">Loading security statistics…</p> : null}
-      {statsState.data ? (
-        <section className="stats" aria-label="Security statistics">
-          {STATS.map(([key, label]) => (
-            <article className="stat" key={key} data-stat={key}>
-              <p className="stat-label">{label}</p>
-              <p className="stat-value">{statsState.data[key]}</p>
-            </article>
-          ))}
-        </section>
-      ) : null}
-      <section className="panel">
-        <h2>Folder watcher</h2>
-        <ErrorNote error={watcher.error} />
-        {watcher.loading ? <p role="status">Loading watcher status…</p> : null}
-        {watcher.data ? (
-          <p>
-            The watcher is {watcher.data.running ? "running" : "not looping right now"} with {watcher.data.folder_count}{" "}
-            enabled folder(s). Open <a href="#/watched">Watched folders</a> or <a href="#/quarantine">Quarantine</a>.
-            Watcher scans also appear in <a href="#/history">scan history</a> with source Watcher.
-          </p>
+      <div className="home-grid">
+      <section className={`status-card status-${status.key}`} aria-live="polite">
+        <p className="kicker">Status</p>
+        <h2>{status.title}</h2>
+        <p>{status.reason}</p>
+        {status.actionKind === "retry" ? (
+          <button type="button" onClick={() => setReload((value) => value + 1)}>
+            {status.actionLabel}
+          </button>
+        ) : (
+          <a className="button" href={status.actionHref}>
+            {status.actionLabel}
+          </a>
+        )}
+        {actions.length ? (
+          <ul className="action-list">
+            {actions.map((item) => (
+              <li key={item.href}>
+                <a href={item.href}>{item.label}</a>
+              </li>
+            ))}
+          </ul>
         ) : null}
       </section>
-      <section className="panel">
-        <h2>Recent scans</h2>
-        <ErrorNote error={recent.error} />
-        {recent.loading ? <p role="status">Loading recent scans…</p> : null}
-        {recent.data ? <ScanTable rows={recent.data.results} /> : null}
+
+      <section className="panel home-check">
+        <h2>Check a file or text</h2>
+        <ErrorNote error={scanError} />
+        {busy ? <p role="status">Checking… this can take a few seconds.</p> : null}
+        <DropZone onFile={runFile} disabled={busy}>
+          <p className="drop-label">Drop a file here</p>
+          <p className="muted">PDF, Word, or a .txt file.</p>
+          <label className="file-button">
+            Choose a file
+            <input
+              type="file"
+              accept=".txt,.text,.pdf,.docx"
+              disabled={busy}
+              onChange={(event) => {
+                const file = event.target.files && event.target.files[0];
+                if (file) runFile(file);
+              }}
+            />
+          </label>
+        </DropZone>
+        <form onSubmit={runText}>
+          <label>
+            Paste text
+            <textarea
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              spellCheck={false}
+              placeholder="Paste text you were about to send to an assistant"
+            />
+          </label>
+          <div className="actions">
+            <button type="submit" disabled={busy || !text.trim()}>
+              Check this text
+            </button>
+          </div>
+        </form>
+        {lastResult ? <ResultCard report={lastResult} preview={lastPreview} /> : null}
       </section>
+
+      <section className="panel home-recent">
+        <h2>Recent activity</h2>
+        <ErrorNote error={recent.error} />
+        {recent.loading ? <p role="status">Loading recent checks…</p> : null}
+        {recent.data && recent.data.results.length === 0 ? (
+          <EmptyState
+            title="No checks yet"
+            body="Drop a file or paste text in Check a file. AgentShield will tell you if it should reach your assistant."
+          />
+        ) : null}
+        {recent.data && recent.data.results.length ? (
+          <ul className="activity-list">
+            {recent.data.results.map((row) => (
+              <li key={row.id}>
+                <a href={`#/report/${encodeURIComponent(row.id)}`}>
+                  <DecisionMark decision={row.decision} status={row.status} />
+                  <span>{activityDetail(row, row.detail)}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
+      </div>
+      <Disclaimer text={disclaimer} />
     </>
   );
+}
+
+async function hydrateRecent() {
+  const list = normalizeList(await api.listResults({ limit: 5 }));
+  const details = await Promise.all(
+    list.results.map((row) =>
+      api.result(asText(row.id)).catch(() => null),
+    ),
+  );
+  return {
+    total: list.total,
+    results: list.results.map((row, index) => ({ ...row, detail: details[index] })),
+  };
+}
+
+async function filePreview(file) {
+  const name = file && file.name ? file.name.toLowerCase() : "";
+  if (name.endsWith(".txt") || name.endsWith(".text")) {
+    try {
+      return await file.text();
+    } catch {
+      return "";
+    }
+  }
+  return "";
+}
+
+function actionItems({ watcher, services, bridge }) {
+  const items = [];
+  const held = Number(watcher && watcher.quarantine_count) || 0;
+  const flagged = Number(watcher && watcher.flagged_count) || 0;
+  if (flagged > 0) {
+    items.push({
+      href: "#/watched",
+      label: flagged === 1 ? "Also: 1 file still needs a look" : `Also: ${flagged} files still need a look`,
+    });
+  }
+  if (held === 0 && flagged === 0 && bridge && services && !services.mcp?.lastConnectedAt) {
+    items.push({
+      href: "#/connect",
+      label: "Connect Cursor or Claude Desktop",
+    });
+  }
+  return items.slice(0, 2);
 }
