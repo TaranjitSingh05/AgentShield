@@ -50,18 +50,22 @@ npm install
 npm run pack:win
 ```
 
-`npm run pack:win` does three things:
+`npm run pack:win` runs `scripts/pack-windows.ps1`, which:
 
-1. Builds the dashboard with Vite.
-2. Runs `scripts/prepare-windows-resources.ps1`. That downloads the embeddable interpreter for the PC's architecture, installs pip, installs the CPU PyTorch wheel, installs `requirements.txt`, and stages `desktop/staging`.
-3. Runs `electron-builder` to write an NSIS installer and a zip under `desktop/release`.
+1. Generates `desktop/build/icon.ico`.
+2. Builds the dashboard with Vite and stages `desktop/staging` via `prepare-windows-resources.ps1` (embeddable CPython 3.12, CPU PyTorch, `requirements-runtime.txt`, pruned site-packages, metrics-only research files).
+3. Verifies the staged tree contains no `.env`, held-out error dumps, or `tests/data`.
+4. Runs `electron-builder` to produce `desktop/release/win-unpacked` and an **NSIS** installer `AgentShield-<version>-setup.exe` (no portable zip; the zip target hung on large archives).
+5. Writes `AgentShield-<version>-setup.exe.sha256`.
 
-The build is unsigned (`signAndEditExecutable` is off). SmartScreen will warn until you sign the executable with your own certificate. If `npm install` skips the `electron-winstaller` script, the NSIS step cannot find 7-Zip. From `desktop/node_modules/electron-winstaller`, run `node .\script\select-7z-arch.js`, then run `npm run pack:win` again. The first package needs network access and several gigabytes of free disk for the Python packages and the Electron output. Later runs reuse `desktop/staging/python` when `python.exe` is already there and only refresh packages that changed.
+End-user install steps: [docs/INSTALL.md](../docs/INSTALL.md).
+
+The build is unsigned (`signAndEditExecutable` is off). SmartScreen will warn until you sign the installer with your own certificate. The NSIS archive step can take **longer than a few minutes** on a ~1.5 GB payload; set `build.compression` to `normal` or `maximum` in `package.json` for a smaller download at the cost of a longer build. If `npm install` skips the `electron-winstaller` script, run `node .\script\select-7z-arch.js` from `desktop/node_modules/electron-winstaller` (must be the package root, not `desktop/`). The first package needs network access and several gigabytes of free disk. Later runs reuse `desktop/staging/python` when `python.exe` is already there and only refresh packages that changed.
 
 Give the packaged app a key without putting it in the installer. Either set `AGENTSHIELD_API_KEY` before launch, or create a `.env` file that the shell can read. For an installed build the files are checked in this order, and an existing variable wins:
 
 1. The process environment
-2. `.env` next to `AgentShield.exe` (useful for the portable zip)
+2. `.env` next to `AgentShield.exe` in the install folder
 3. `%APPDATA%\AgentShield\.env`
 
 The same `.env` names as `.env.example` work. Do not place `.env` in `desktop/staging`.

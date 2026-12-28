@@ -72,8 +72,13 @@ $env:PIP_DISABLE_PIP_VERSION_CHECK = "1"
 if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed." }
 & $PythonExe -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 if ($LASTEXITCODE -ne 0) { throw "CPU PyTorch install failed." }
-& $PythonExe -m pip install -r (Join-Path $Root "requirements.txt") --upgrade-strategy only-if-needed
-if ($LASTEXITCODE -ne 0) { throw "requirements.txt install failed." }
+$RuntimeReq = Join-Path $Desktop "requirements-runtime.txt"
+& $PythonExe -m pip install -r $RuntimeReq --upgrade-strategy only-if-needed
+if ($LASTEXITCODE -ne 0) { throw "requirements-runtime.txt install failed." }
+$PrevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+& $PythonExe -m pip uninstall -y pytest 2>&1 | Out-Null
+$ErrorActionPreference = $PrevEap
 
 Write-Host "Checking the packaged interpreter"
 & $PythonExe -c "import flask, dotenv, sklearn, joblib, pypdf, pdfplumber, torch, transformers"
@@ -98,12 +103,24 @@ function Copy-PayloadTree {
 if (Test-Path -LiteralPath $Agentshield) { Remove-Item -LiteralPath $Agentshield -Recurse -Force }
 Copy-PayloadTree (Join-Path $Root "backend") (Join-Path $Agentshield "backend") @("__pycache__", "instance")
 Copy-PayloadTree (Join-Path $Root "mcp_server") (Join-Path $Agentshield "mcp_server") @("__pycache__")
-Copy-PayloadTree (Join-Path $Root "security_engine") (Join-Path $Agentshield "security_engine") @("__pycache__", ".cache", ".git")
+Copy-PayloadTree (Join-Path $Root "security_engine") (Join-Path $Agentshield "security_engine") @("__pycache__", ".cache", ".git", "tests")
 Copy-Item -LiteralPath (Join-Path $Root "project_env.py") -Destination (Join-Path $Agentshield "project_env.py")
 
 $Outputs = Join-Path $Root "research\outputs"
+$StagedOutputs = Join-Path $Agentshield "research\outputs"
 if (Test-Path -LiteralPath $Outputs) {
-    Copy-PayloadTree $Outputs (Join-Path $Agentshield "research\outputs") @("__pycache__")
+    New-Item -ItemType Directory -Force -Path $StagedOutputs | Out-Null
+    $Metrics = Join-Path $Outputs "heldout\heldout_metrics.csv"
+    $Validation = Join-Path $Outputs "baseline_val_metrics.json"
+    if (Test-Path -LiteralPath $Metrics) {
+        $HeldDir = Join-Path $StagedOutputs "heldout"
+        New-Item -ItemType Directory -Force -Path $HeldDir | Out-Null
+        Copy-Item -LiteralPath $Metrics -Destination (Join-Path $HeldDir "heldout_metrics.csv") -Force
+    }
+    if (Test-Path -LiteralPath $Validation) {
+        Copy-Item -LiteralPath $Validation -Destination (Join-Path $StagedOutputs "baseline_val_metrics.json") -Force
+    }
+    Write-Host "Staged research metrics only (no error dumps or chart assets)."
 } else {
     Write-Host "research/outputs is not present. The Research page will have no comparison files."
 }
@@ -125,6 +142,37 @@ Copy-PayloadTree (Join-Path $Frontend "dist") $Dashboard @()
 if (-not (Test-Path -LiteralPath (Join-Path $Dashboard "index.html"))) {
     throw "Staged dashboard is missing index.html."
 }
+
+function Prune-StagedPayload {
+    param([string]$Root)
+    Write-Host "Pruning caches and test-only package files"
+    Get-ChildItem -LiteralPath $Root -Recurse -Directory -Filter "__pycache__" -ErrorAction SilentlyContinue |
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+    Get-ChildItem -LiteralPath $Root -Recurse -File -Filter "*.pyc" -ErrorAction SilentlyContinue |
+        Remove-Item -Force -ErrorAction SilentlyContinue
+    $Site = Join-Path $Root "python\Lib\site-packages"
+    if (Test-Path -LiteralPath $Site) {
+        foreach ($name in @("tests", "test", "testing", "examples", "docs")) {
+            Get-ChildItem -LiteralPath $Site -Recurse -Directory -Filter $name -ErrorAction SilentlyContinue |
+                Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        $TorchShare = Join-Path $Site "torch\share"
+        if (Test-Path -LiteralPath $TorchShare) {
+            Remove-Item -LiteralPath $TorchShare -Recurse -Force
+        }
+        foreach ($pattern in @("pytest*", "py.test*")) {
+            Get-ChildItem -LiteralPath $Site -Directory -Filter $pattern -ErrorAction SilentlyContinue |
+                Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        $Scripts = Join-Path $Root "python\Scripts"
+        foreach ($exe in @("pytest.exe", "py.test.exe")) {
+            $path = Join-Path $Scripts $exe
+            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+        }
+    }
+}
+
+Prune-StagedPayload $Staging
 
 Write-Host "Staged payload at $Staging ($Arch Python $PythonVersion)."
 Write-Host "No .env file was copied. The API key stays outside the installer."
