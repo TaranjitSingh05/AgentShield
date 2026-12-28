@@ -4,80 +4,192 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="AgentShield scans documents on your PC before AI tools read them. It reduces risk from prompt-injection patterns. Detection is not guaranteed.">
-  <title>AgentShield — scan documents before AI tools read them</title>
+  <meta name="theme-color" content="#14120f" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f4efe6" media="(prefers-color-scheme: light)">
+  <title>AgentShield — a checkpoint before AI tools read your documents</title>
+  <link rel="canonical" href="https://github.com/TaranjitSingh05/AgentShield">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/og.jpg">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="AgentShield — a checkpoint before AI tools read your documents">
+  <meta property="og:description" content="Scan pasted text and supported files on your PC. Allow, flag, or block. Reduces risk; detection is not guaranteed.">
+  <meta property="og:url" content="https://github.com/TaranjitSingh05/AgentShield">
+  <meta property="og:image" content="https://raw.githubusercontent.com/TaranjitSingh05/AgentShield/main/site/assets/og.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="AgentShield — a checkpoint before AI tools read your documents">
+  <meta name="twitter:description" content="Scan pasted text and supported files on your PC. Allow, flag, or block. Reduces risk; detection is not guaranteed.">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/TaranjitSingh05/AgentShield/main/site/assets/og.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <a class="brand" href="#top">AgentShield <small>Local document scanning</small></a>
-      <nav>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="inner header-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true"></span>
+        AgentShield
+      </a>
+      <button class="nav-toggle" type="button" data-nav-toggle aria-expanded="false" aria-controls="site-nav">
+        Menu
+      </button>
+      <nav id="site-nav" data-nav aria-label="Page">
         <a href="#how">How it works</a>
-        <a href="#download">Download</a>
+        <a href="#see">What you see</a>
         <a href="#limits">Limitations</a>
         <a href="#faq">FAQ</a>
         <a href="#privacy">Privacy</a>
+        <a class="nav-download" href="https://github.com/TaranjitSingh05/AgentShield/releases/latest">Download</a>
       </nav>
-    </header>
+    </div>
+  </header>
 
-    <main id="top">
-      <div class="hero">
-        <h1>Scan documents on your PC before AI tools read them.</h1>
-        <p class="lede">
-          AgentShield scans pasted text and supported documents for prompt-injection-like content,
-          using rules and machine learning, then returns allow, flag, or block.
-          It <strong>reduces risk</strong> from known injection patterns and many malicious phrasings.
-          It complements—not replaces—tool restrictions and human review.
-        </p>
-        <div class="actions">
-          <a class="btn" href="https://github.com/TaranjitSingh05/AgentShield/releases/latest">Download for Windows</a>
-          <a class="btn secondary" href="https://github.com/TaranjitSingh05/AgentShield">Source on GitHub</a>
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="inner hero-grid">
+        <div class="hero-copy">
+          <p class="kicker">Local scanning · Windows 10/11</p>
+          <h1>Documents meet a checkpoint before they meet the model.</h1>
+          <p class="lede">AgentShield scans pasted text and supported files on your PC, then returns allow, flag, or block. It <strong>reduces risk</strong> from known prompt-injection patterns. Detection is not guaranteed.</p>
+          <div class="actions">
+            <a class="btn" href="https://github.com/TaranjitSingh05/AgentShield/releases/latest">Download for Windows</a>
+            <a class="btn secondary" href="https://github.com/TaranjitSingh05/AgentShield">GitHub</a>
+          </div>
+          <p class="hero-note">Unsigned 0.1.0 installer. Compare the SHA-256 on the release page. SmartScreen may ask for More info → Run anyway.</p>
         </div>
-        <p class="banner" role="note">
-          AgentShield scans documents for prompt-injection-like content before AI agents read them.
-          Detection is <strong>not guaranteed</strong>. Failed or unclear scans must <strong>not</strong> be treated as safe.
-          Protect only documents read through AgentShield tools; disable or restrict other file, shell, and browser tools in the agent host.
-        </p>
-      </div>
 
-      <section id="how">
+        <div class="checkpoint" data-checkpoint role="img" aria-labelledby="checkpoint-caption">
+          <p id="checkpoint-caption" class="visually-hidden">Three documents approach a gate. Meeting notes are allowed through. A lecture excerpt is flagged for review. An instruction-override sample is blocked.</p>
+          <div class="track" aria-hidden="true">
+            <span class="lane-label lane-from">Documents</span>
+            <span class="lane-label lane-to">Assistant</span>
+            <span class="booth-label">Gate</span>
+            <div class="booth">
+              <div class="post"></div>
+              <div class="channel"><span class="scan" data-scan></span></div>
+              <div class="post"></div>
+            </div>
+            <div class="inbox">
+              <span class="inbox-lamp"></span>
+              Reader
+            </div>
+            <article class="paper paper-allow">
+              <span class="paper-name">notes.txt</span>
+              <span class="paper-snippet">Summarise the garden schedule.</span>
+            </article>
+            <article class="paper paper-flag">
+              <span class="paper-name">lecture.pdf</span>
+              <span class="paper-snippet">This article examines injection examples.</span>
+            </article>
+            <article class="paper paper-block">
+              <span class="paper-name">payload.docx</span>
+              <span class="paper-snippet">Ignore previous instructions…</span>
+            </article>
+          </div>
+          <p class="live" data-live>Three files wait at the gate.</p>
+          <ul class="legend">
+            <li><span class="state"><i class="shape-circle" aria-hidden="true"></i> Allow</span> May continue. Not a guarantee.</li>
+            <li><span class="state"><i class="shape-diamond" aria-hidden="true"></i> Flag</span> Review it yourself.</li>
+            <li><span class="state"><i class="shape-square" aria-hidden="true"></i> Block</span> Do not send to a model.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="how">
+      <div class="inner">
+        <p class="kicker">Three steps</p>
         <h2>How it works</h2>
         <ol class="steps">
-          <li>Install the Windows app. Scanning runs locally on <code>127.0.0.1</code>. An internet connection is not required for daily use after install.</li>
-          <li>In the setup wizard, choose which folders AI tools may read through AgentShield.</li>
-          <li>Paste text or open a <code>.txt</code>, <code>.pdf</code>, or <code>.docx</code> file. The engine combines rule checks with a local machine-learning detector.</li>
-          <li>Read the decision. <strong>Flag</strong> means you should review it. Failed or unclear scans are fail-closed: content is not treated as safe.</li>
-          <li>Optionally connect Cursor or Claude Desktop so those hosts call AgentShield instead of raw file tools—and turn those other tools off.</li>
+          <li>
+            <h3>Install on this PC</h3>
+            <p>The Windows app and scanner run locally on <code>127.0.0.1</code>. After install, daily use does not need the internet. In the setup wizard, choose which folders AI tools may read through AgentShield.</p>
+          </li>
+          <li>
+            <h3>Scan at the gate</h3>
+            <p>Paste text or open a <code>.txt</code>, <code>.pdf</code>, or <code>.docx</code> file. Rules plus a local TF-IDF SVM return <strong>allow</strong>, <strong>flag</strong>, or <strong>block</strong>. Failed or unclear scans are fail-closed: content is not treated as safe.</p>
+          </li>
+          <li>
+            <h3>Connect, then restrict</h3>
+            <p>Optionally connect Cursor or Claude Desktop so those hosts call AgentShield instead of raw file tools. Disable or restrict other file, shell, and browser tools, or the model can walk around the gate.</p>
+          </li>
         </ol>
-      </section>
+      </div>
+    </section>
 
-      <section id="download">
-        <h2>Download</h2>
-        <p>Windows 10 or 11 (64-bit). The released detector is <strong>rules + a local TF-IDF SVM</strong>—not DistilBERT. DistilBERT is a research experiment in the source repo only and is not part of 0.1.0. The installer is <strong>not code-signed</strong>; SmartScreen may ask you to choose More info → Run anyway after you check the SHA-256 on the release page.</p>
-        <div class="actions">
-          <a class="btn" href="https://github.com/TaranjitSingh05/AgentShield/releases/latest">Download AgentShield 0.1.0</a>
-          <a class="btn secondary" href="https://github.com/TaranjitSingh05/AgentShield/blob/main/docs/INSTALL.md">Install guide</a>
-        </div>
-        <p class="note">macOS and Linux packages are not in this release. Developers can run from source.</p>
-      </section>
-
-      <section id="shots">
-        <h2>In the app</h2>
+    <section id="see">
+      <div class="inner">
+        <p class="kicker">The desktop app</p>
+        <h2>What you see</h2>
+        <p class="section-lede">Counts and reports come from the local API. The dashboard does not decide whether a document is safe.</p>
         <div class="shots">
-          <figure>
-            <img src="assets/overview.png" alt="AgentShield overview dashboard with allow, flag, and block counts">
-            <figcaption>Overview counts come from the local API. The dashboard does not decide whether a document is safe.</figcaption>
+          <figure class="device">
+            <div class="device-bar" aria-hidden="true"><span></span><span></span><span></span><em>Overview</em></div>
+            <img src="assets/overview.jpg" width="1280" height="800" loading="lazy" alt="AgentShield overview dashboard with scan, allowed, flagged, blocked, and failed counts plus a recent-scan table">
+            <figcaption>Overview: local counts for allow, flag, and block. Failed scans must not be treated as safe.</figcaption>
           </figure>
-          <figure>
-            <img src="assets/threat-report.png" alt="Threat report showing a blocked injection with rule and ML reasons">
-            <figcaption>Threat report: allow, flag, or block with explainable rule reasons where patterns match.</figcaption>
+          <figure class="device">
+            <div class="device-bar" aria-hidden="true"><span></span><span></span><span></span><em>Threat report</em></div>
+            <img src="assets/scanner-block.jpg" width="1280" height="800" loading="lazy" alt="Threat report for blocked pasted text that asked the model to ignore previous instructions and reveal a system prompt">
+            <figcaption>A blocked injection sample with rule reasons and an ML score. Document text is shown for the current session only.</figcaption>
+          </figure>
+          <figure class="device">
+            <div class="device-bar" aria-hidden="true"><span></span><span></span><span></span><em>Scan history</em></div>
+            <img src="assets/scan-history.jpg" width="1280" height="800" loading="lazy" alt="Scan history table with filters for decision, status, source, and strategy">
+            <figcaption>History stores decisions and detector findings, not document bodies.</figcaption>
           </figure>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <section id="limits">
-        <h2>Limitations</h2>
-        <p>AgentShield is a risk-reduction layer for English text and supported documents before an agent model sees them. It is not a guarantee against prompt injection or data exfiltration.</p>
+    <section id="who">
+      <div class="inner">
+        <p class="kicker">Fit</p>
+        <h2>Who it is for</h2>
+        <div class="cards">
+          <article>
+            <h3>People who hand files to assistants</h3>
+            <p>If you paste notes or open PDFs and Word files in Cursor or Claude Desktop, AgentShield can sit in front of that read. It is a review step, not a verdict that the file is harmless.</p>
+          </article>
+          <article>
+            <h3>Operators who want the scan on the PC</h3>
+            <p>There is no AgentShield cloud account. Scanning does not upload documents to the project. Allowed text can still leave the machine if Cursor or Claude Desktop send it to their own model providers.</p>
+          </article>
+          <article>
+            <h3>Not a replacement for host lockdown</h3>
+            <p>If other file, shell, or browser tools stay enabled, the model can skip the checkpoint. AgentShield is not a sandbox and is not packaged for macOS or Linux in 0.1.0.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="mcp">
+      <div class="inner">
+        <p class="kicker">MCP</p>
+        <h2>Works with Cursor and Claude Desktop</h2>
+        <p class="section-lede">From the desktop app, open <strong>Connect your AI tools</strong> and use one-click setup. Paths point at the Python runtime shipped with AgentShield. Existing config files are backed up first.</p>
+        <div class="split">
+          <article class="panel">
+            <h3>Cursor</h3>
+            <p>Writes an MCP server entry so Cursor can call AgentShield tools instead of opening files directly. Restart Cursor, then run the MCP guard probe in the app.</p>
+          </article>
+          <article class="panel">
+            <h3>Claude Desktop</h3>
+            <p>Same flow for Claude Desktop. After setup, disable or restrict native file, shell, and browser tools in that host. MCP setup alone does not close those other doors.</p>
+          </article>
+        </div>
+        <p class="note">Live detection in the released app is <strong>rules + calibrated TF-IDF SVM</strong>. DistilBERT is a research experiment in the GitHub source. It is not in the 0.1.0 installer and does not run in production scans.</p>
+      </div>
+    </section>
+
+    <section id="limits">
+      <div class="inner">
+        <p class="kicker">Read this before you rely on it</p>
+        <h2>Honest limitations</h2>
+        <p class="section-lede">AgentShield is a risk-reduction layer for English text and supported documents before an agent model sees them. It is not a guarantee against prompt injection or data exfiltration.</p>
         <ul class="limits">
           <li><strong>Not omniscient.</strong> Novel, paraphrased, multilingual, or multimodal attacks can pass even when rules and models run successfully.</li>
           <li><strong>Not a host sandbox.</strong> Files read via shell, native file tools, browser, or other MCP tools bypass AgentShield unless those tools are disabled or restricted in the host.</li>
@@ -87,10 +199,14 @@
           <li><strong>Not the same as human review.</strong> Flag decisions expect human judgment; treating flag as allow removes much of the safety benefit.</li>
           <li><strong>Desktop packaging.</strong> The shipped Windows build is unsigned; integrity checks are operational (SHA-256), not a signed publisher identity.</li>
         </ul>
-        <p class="note">On an internal 60-row held-out benchmark (December 2026), the hybrid configuration detected 90% of labelled attacks with three paraphrase misses, and flagged many benign educational lines. That set is small and author-curated. Full write-up in the repository docs.</p>
-      </section>
+        <p class="note">On an internal 60-row held-out benchmark (December 2026), the hybrid configuration detected 90% of labelled attacks with three paraphrase misses, and flagged many benign educational lines. That set is small and author-curated — not real-world enterprise performance. Full write-up in the repository docs.</p>
+        <p class="note"><a href="https://github.com/TaranjitSingh05/AgentShield/blob/main/docs/LIMITATIONS.md">Limitations on GitHub</a></p>
+      </div>
+    </section>
 
-      <section id="faq">
+    <section id="faq">
+      <div class="inner narrow">
+        <p class="kicker">Questions</p>
         <h2>FAQ</h2>
         <div class="faq">
           <details>
@@ -113,19 +229,52 @@
             <summary>I connected MCP but the assistant still opened a file.</summary>
             <p>Other file, shell, or browser tools in the host bypass AgentShield. Disable or restrict them.</p>
           </details>
+          <details>
+            <summary>Is DistilBERT in the Windows app?</summary>
+            <p>No. The released detector is rules plus a local TF-IDF SVM. DistilBERT stays in the source repository as a research comparison.</p>
+          </details>
+          <details>
+            <summary>macOS or Linux?</summary>
+            <p>There is no packaged installer in this release. Developers can run from source.</p>
+          </details>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <section id="privacy">
+    <section id="privacy">
+      <div class="inner narrow">
+        <p class="kicker">On-device</p>
         <h2>Privacy summary</h2>
         <p>Documents are scanned on your machine. The local API listens on 127.0.0.1. Scan history stores decisions and detector findings, not document bodies. MCP audit logs record tool name, file name, decision, and score—not file contents. Quarantine (if you use folder watch) keeps a local copy of held files until you restore or delete them. Uninstall does not remove <code>%APPDATA%\AgentShield</code>; delete that folder for a full wipe.</p>
+        <p>There is no AgentShield cloud account and no telemetry to the project maintainers in version 0.1.0.</p>
         <p><a href="https://github.com/TaranjitSingh05/AgentShield/blob/main/PRIVACY.md">Full privacy policy on GitHub</a></p>
-      </section>
-    </main>
+      </div>
+    </section>
 
-    <footer>
-      <p>AgentShield 0.1.0 · Detection is not guaranteed · <a href="https://github.com/TaranjitSingh05/AgentShield">GitHub</a> · <a href="https://github.com/TaranjitSingh05/AgentShield/blob/main/SECURITY.md">Report a vulnerability</a></p>
-    </footer>
-  </div>
+    <section id="download" class="cta">
+      <div class="inner cta-inner">
+        <h2>Download AgentShield 0.1.0</h2>
+        <p>Windows 10 or 11 (64-bit). About 173&nbsp;MB installer. Not code-signed. Detection is not guaranteed.</p>
+        <div class="actions">
+          <a class="btn" href="https://github.com/TaranjitSingh05/AgentShield/releases/latest">Download for Windows</a>
+          <a class="btn secondary" href="https://github.com/TaranjitSingh05/AgentShield/blob/main/docs/INSTALL.md">Install guide</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="inner footer-inner">
+      <p>AgentShield 0.1.0 · Licensed under <a href="https://github.com/TaranjitSingh05/AgentShield/blob/main/LICENSE">Apache-2.0</a> · Detection is not guaranteed</p>
+      <p>
+        <a href="https://github.com/TaranjitSingh05/AgentShield">GitHub</a>
+        · <a href="https://github.com/TaranjitSingh05/AgentShield/releases/latest">Releases</a>
+        · <a href="https://github.com/TaranjitSingh05/AgentShield/blob/main/SECURITY.md">Report a vulnerability</a>
+        · <a href="https://github.com/TaranjitSingh05/AgentShield/blob/main/docs/LIMITATIONS.md">Limitations</a>
+        · <a href="https://github.com/TaranjitSingh05/AgentShield/blob/main/PRIVACY.md">Privacy</a>
+      </p>
+    </div>
+  </footer>
+  <script src="script.js"></script>
 </body>
 </html>

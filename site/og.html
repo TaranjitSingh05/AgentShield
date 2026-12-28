@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>AgentShield social preview</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    html, body { margin: 0; }
+    body {
+      width: 1200px;
+      height: 630px;
+      background: #14120f;
+      color: #f3ece1;
+      font-family: "Source Sans 3", sans-serif;
+      display: grid;
+      place-items: center;
+      background-image:
+        linear-gradient(rgba(61,55,46,.28) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(61,55,46,.28) 1px, transparent 1px),
+        radial-gradient(ellipse 70% 60% at 90% 10%, rgba(212,120,58,.2), transparent 50%);
+      background-size: 40px 40px, 40px 40px, auto;
+    }
+    .card { width: 1040px; }
+    .mark { width: 22px; height: 28px; border-left: 3px solid #c9bba8; border-right: 3px solid #c9bba8; position: relative; display: inline-block; vertical-align: middle; margin-right: 12px; }
+    .mark::after { content: ""; position: absolute; left: 50%; top: 2px; bottom: 2px; width: 3px; background: #d4783a; transform: translateX(-50%); }
+    .brand { font-family: Fraunces, serif; font-size: 28px; }
+    h1 { font-family: Fraunces, serif; font-size: 64px; line-height: 1.08; font-weight: 600; margin: 28px 0 18px; max-width: 14ch; }
+    p { margin: 0; font-size: 26px; color: #c9bba8; max-width: 28ch; }
+    .states { margin-top: 40px; display: flex; gap: 16px; }
+    .chip { border: 1px solid #3d372e; border-radius: 999px; padding: 8px 16px; font-size: 18px; }
+    .c { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #6ebfa8; margin-right: 8px; }
+    .d { display: inline-block; width: 9px; height: 9px; background: #e0b04a; transform: rotate(45deg); margin-right: 8px; }
+    .s { display: inline-block; width: 10px; height: 10px; background: #e07a6a; margin-right: 8px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div><span class="mark"></span><span class="brand">AgentShield</span></div>
+    <h1>A checkpoint before the model.</h1>
+    <p>Scan documents on your PC. Allow, flag, or block. Reduces risk — detection is not guaranteed.</p>
+    <div class="states">
+      <span class="chip"><i class="c"></i>Allow</span>
+      <span class="chip"><i class="d"></i>Flag</span>
+      <span class="chip"><i class="s"></i>Block</span>
+    </div>
+  </div>
+</body>
+</html>
