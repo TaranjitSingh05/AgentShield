@@ -1,0 +1,1 @@
+"""AgentShield MCP guard server (stdio MCP in front of scanned file access)."""

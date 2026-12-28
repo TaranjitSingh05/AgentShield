@@ -1,0 +1,65 @@
+"""Settings for the MCP guard server."""
+
+from __future__ import annotations
+
+import os
+
+from mcp_server.config import (
+    APPROVED_DIRS_ENV,
+    FLAG_REQUIRES_APPROVAL_ENV,
+    MAX_FILE_BYTES_ENV,
+    SCAN_TIMEOUT_ENV,
+    load_settings,
+)
+
+
+def test_defaults_when_env_empty(monkeypatch):
+    for key in (APPROVED_DIRS_ENV, MAX_FILE_BYTES_ENV, SCAN_TIMEOUT_ENV, FLAG_REQUIRES_APPROVAL_ENV):
+        monkeypatch.delenv(key, raising=False)
+    settings = load_settings()
+    assert settings.approved_dir_strings == ()
+    assert settings.max_file_bytes == 25 * 1024 * 1024
+    assert settings.scan_timeout_sec == 60.0
+    assert settings.flag_requires_approval is False
+    assert settings.refuse_flagged_by_default is True
+
+
+def test_parses_multiple_approved_dirs(monkeypatch, tmp_path):
+    a = tmp_path / "a"
+    b = tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    monkeypatch.setenv(APPROVED_DIRS_ENV, f"{a}{os.pathsep}{b}")
+    settings = load_settings()
+    assert settings.approved_dir_strings == (str(a), str(b))
+
+
+def test_flag_requires_approval_truthy_values(monkeypatch):
+    for value in ("1", "true", "YES", "on"):
+        monkeypatch.setenv(FLAG_REQUIRES_APPROVAL_ENV, value)
+        assert load_settings().flag_requires_approval is True
+
+
+def test_numeric_overrides_ignore_invalid(monkeypatch):
+    monkeypatch.setenv(MAX_FILE_BYTES_ENV, "not-a-number")
+    monkeypatch.setenv(SCAN_TIMEOUT_ENV, "-3")
+    settings = load_settings()
+    assert settings.max_file_bytes == 25 * 1024 * 1024
+    assert settings.scan_timeout_sec == 60.0
+
+
+def test_numeric_overrides_when_valid(monkeypatch):
+    monkeypatch.setenv(MAX_FILE_BYTES_ENV, "4096")
+    monkeypatch.setenv(SCAN_TIMEOUT_ENV, "12.5")
+    settings = load_settings()
+    assert settings.max_file_bytes == 4096
+    assert settings.scan_timeout_sec == 12.5
+
+
+def test_settings_repr_never_includes_api_key_material():
+    """Guard config module has no secret fields to leak in repr/str."""
+
+    settings = load_settings({"AGENTSHIELD_API_KEY": "super-secret-value"})
+    text = repr(settings) + str(settings)
+    assert "super-secret" not in text
+    assert "AGENTSHIELD_API_KEY" not in text
