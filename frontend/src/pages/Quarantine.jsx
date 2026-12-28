@@ -36,10 +36,13 @@ export function Quarantine() {
 
   return (
     <>
-      <h1>Quarantine</h1>
-      <p className="lede wide">
-        Held files stay on this PC. Restore puts one back in its folder. AgentShield never deletes files.
-      </p>
+      <header className="page-head">
+        <p className="kicker">Held files</p>
+        <h1>Quarantine</h1>
+        <p className="lede wide">
+          Held files stay on this PC. Restore puts one back in its folder. AgentShield never deletes files.
+        </p>
+      </header>
       <Disclaimer text={status.data?.disclaimer} />
       <ErrorNote error={status.error || listed.error} />
       {formError ? <p className="banner">{formError}</p> : null}
@@ -47,8 +50,10 @@ export function Quarantine() {
       {listed.loading ? <p role="status">Loading held files…</p> : null}
       {rows.length === 0 && !listed.loading ? (
         <EmptyState
+          kind="quarantine"
           title="Nothing is being held"
           body="When AgentShield blocks a watched file, it moves a copy here. You can restore it if you still need it."
+          action={<a className="button" href="#/watched">Open watched folders</a>}
         />
       ) : null}
       <ul className="simple-list">

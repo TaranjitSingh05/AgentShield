@@ -87,11 +87,14 @@ export function WatchedFolders() {
 
   return (
     <>
-      <h1>Watched folders</h1>
-      <p className="lede">
-        Pick folders on this PC. New or changed files are checked automatically. Allowed files stay put. Files that
-        need a look stay in the folder. Blocked files are moved to Quarantine — never deleted.
-      </p>
+      <header className="page-head">
+        <p className="kicker">Automatic checks</p>
+        <h1>Watched folders</h1>
+        <p className="lede">
+          Pick folders on this PC. New or changed files are checked automatically. Allowed files stay put. Files that
+          need a look stay in the folder. Blocked files are moved to Quarantine — never deleted.
+        </p>
+      </header>
       <Disclaimer text={status.data?.disclaimer} />
       <ErrorNote error={status.error || folders.error || flagged.error} />
       {formError ? <p className="banner">{formError}</p> : null}
@@ -125,7 +128,11 @@ export function WatchedFolders() {
         </form>
         {folders.loading ? <p role="status">Loading folders…</p> : null}
         {list.length === 0 && !folders.loading ? (
-          <EmptyState title="No folders yet" body="Add a folder that holds documents your assistant might read." />
+          <EmptyState
+            kind="folder"
+            title="No folders yet"
+            body="Add a folder that holds documents your assistant might read."
+          />
         ) : null}
         <ul className="simple-list">
           {list.map((row) => (
@@ -159,7 +166,11 @@ export function WatchedFolders() {
         <p className="muted">These files stayed in their folders. Open Why to see the highlighted reason.</p>
         {flagged.loading ? <p role="status">Loading files that need a look…</p> : null}
         {flaggedRows.length === 0 && !flagged.loading ? (
-          <EmptyState title="Nothing waiting" body="When a watched file is flagged, it will be listed here." />
+          <EmptyState
+            title="Nothing waiting"
+            body="When a watched file is flagged, it will be listed here."
+            action={<a className="button secondary" href="#/scan">Check a file</a>}
+          />
         ) : null}
         <ul className="simple-list">
           {flaggedRows.map((row) => (

@@ -2,18 +2,23 @@ import { useEffect, useState } from "react";
 import { api } from "../domain/api.js";
 import { desktopBridge } from "../domain/desktop.js";
 import { activityDetail, homeStatus } from "../domain/explain.js";
+import { scansByDay, threatTypeCounts } from "../domain/homeCharts.js";
 import { rememberScan } from "../domain/previews.js";
-import { openRoute } from "../domain/route.js";
 import { describeSession } from "../domain/session.js";
-import { asText, normalizeList, normalizeStats } from "../domain/view.js";
+import { asText, formatWhen, normalizeList, normalizeStats } from "../domain/view.js";
 import { useAsync } from "../hooks/useAsync.js";
 import { useSessionVersion } from "../hooks/useSessionVersion.js";
+import { CountUp } from "../components/CountUp.jsx";
 import { DecisionMark } from "../components/DecisionMark.jsx";
 import { Disclaimer } from "../components/Disclaimer.jsx";
 import { DropZone } from "../components/DropZone.jsx";
 import { EmptyState } from "../components/EmptyState.jsx";
 import { ErrorNote } from "../components/ErrorNote.jsx";
+import { OutcomeDonut, SparkChart, ThreatList } from "../components/HomeCharts.jsx";
+import { Icon } from "../components/Icon.jsx";
+import { ProtectionGate } from "../components/ProtectionGate.jsx";
 import { ResultCard } from "../components/ResultCard.jsx";
+import { ScanPulse } from "../components/ScanPulse.jsx";
 
 export function Overview() {
   const version = useSessionVersion();
@@ -27,7 +32,7 @@ export function Overview() {
   const [lastPreview, setLastPreview] = useState("");
   const health = useAsync(() => api.health(), [version, reload]);
   const statsState = useAsync(() => api.stats().then(normalizeStats), [version, reload]);
-  const recent = useAsync(hydrateRecent, [version, reload]);
+  const recent = useAsync(hydrateHome, [version, reload]);
   const watcher = useAsync(() => api.watcherStatus(), [version, reload]);
   const disclaimer = statsState.data?.disclaimer || health.data?.disclaimer || "";
 
@@ -57,6 +62,22 @@ export function Overview() {
   });
 
   const actions = actionItems({ watcher: watcher.data, services, bridge });
+  const stats = statsState.data;
+  const held = Number(watcher.data?.quarantine_count) || 0;
+  const flagged = Number(watcher.data?.flagged_count) || 0;
+  const keyNumber = status.key === "attention" ? held || flagged : stats ? stats.scans : 0;
+  const keyLabel =
+    status.key === "attention"
+      ? held
+        ? held === 1
+          ? "file held"
+          : "files held"
+        : flagged === 1
+          ? "file needs a look"
+          : "files need a look"
+      : stats && stats.scans === 1
+        ? "document checked"
+        : "documents checked";
 
   async function runText(event) {
     event.preventDefault();
@@ -85,113 +106,184 @@ export function Overview() {
 
   return (
     <>
-      <h1>Home</h1>
-      <p className="lede">A quick look at whether you are protected, and what to do next.</p>
+      <header className="page-head">
+        <p className="kicker">Checkpoint</p>
+        <h1>Home</h1>
+        <p className="lede wide">A quick look at whether you are protected, and what to do next.</p>
+      </header>
       <ErrorNote error={health.error} />
       <div className="home-grid">
-      <section className={`status-card status-${status.key}`} aria-live="polite">
-        <p className="kicker">Status</p>
-        <h2>{status.title}</h2>
-        <p>{status.reason}</p>
-        {status.actionKind === "retry" ? (
-          <button type="button" onClick={() => setReload((value) => value + 1)}>
-            {status.actionLabel}
-          </button>
-        ) : (
-          <a className="button" href={status.actionHref}>
-            {status.actionLabel}
-          </a>
-        )}
-        {actions.length ? (
-          <ul className="action-list">
-            {actions.map((item) => (
-              <li key={item.href}>
-                <a href={item.href}>{item.label}</a>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </section>
-
-      <section className="panel home-check">
-        <h2>Check a file or text</h2>
-        <ErrorNote error={scanError} />
-        {busy ? <p role="status">Checking… this can take a few seconds.</p> : null}
-        <DropZone onFile={runFile} disabled={busy}>
-          <p className="drop-label">Drop a file here</p>
-          <p className="muted">PDF, Word, or a .txt file.</p>
-          <label className="file-button">
-            Choose a file
-            <input
-              type="file"
-              accept=".txt,.text,.pdf,.docx"
-              disabled={busy}
-              onChange={(event) => {
-                const file = event.target.files && event.target.files[0];
-                if (file) runFile(file);
-              }}
-            />
-          </label>
-        </DropZone>
-        <form onSubmit={runText}>
-          <label>
-            Paste text
-            <textarea
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              spellCheck={false}
-              placeholder="Paste text you were about to send to an assistant"
-            />
-          </label>
-          <div className="actions">
-            <button type="submit" disabled={busy || !text.trim()}>
-              Check this text
-            </button>
+        <section className={`status-card status-${status.key} home-hero`} aria-live="polite">
+          <ProtectionGate state={status.key} />
+          <div className="hero-copy">
+            <p className="kicker">Protection status</p>
+            <h2>{status.title}</h2>
+            <p className="hero-number">
+              <CountUp value={keyNumber} />
+              <span>{keyLabel}</span>
+            </p>
+            <p>{status.reason}</p>
+            {status.actionKind === "retry" ? (
+              <button type="button" onClick={() => setReload((value) => value + 1)}>
+                {status.actionLabel}
+              </button>
+            ) : (
+              <a className="button" href={status.actionHref}>
+                {status.actionLabel}
+              </a>
+            )}
+            {actions.length ? (
+              <ul className="action-list">
+                {actions.map((item) => (
+                  <li key={item.href}>
+                    <a href={item.href}>{item.label}</a>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
-        </form>
-        {lastResult ? <ResultCard report={lastResult} preview={lastPreview} /> : null}
-      </section>
+        </section>
 
-      <section className="panel home-recent">
-        <h2>Recent activity</h2>
-        <ErrorNote error={recent.error} />
-        {recent.loading ? <p role="status">Loading recent checks…</p> : null}
-        {recent.data && recent.data.results.length === 0 ? (
-          <EmptyState
-            title="No checks yet"
-            body="Drop a file or paste text in Check a file. AgentShield will tell you if it should reach your assistant."
-          />
-        ) : null}
-        {recent.data && recent.data.results.length ? (
-          <ul className="activity-list">
-            {recent.data.results.map((row) => (
-              <li key={row.id}>
-                <a href={`#/report/${encodeURIComponent(row.id)}`}>
-                  <DecisionMark decision={row.decision} status={row.status} />
-                  <span>{activityDetail(row, row.detail)}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </section>
+        <section className="panel home-spark">
+          <div className="card-head">
+            <Icon name="spark" />
+            <h2>Checks over time</h2>
+          </div>
+          <p className="muted card-note">How many documents were checked each day this week.</p>
+          {recent.data ? <SparkChart series={recent.data.byDay} /> : <p role="status">Loading checks…</p>}
+        </section>
+
+        <section className="panel home-donut">
+          <div className="card-head">
+            <Icon name="chart" />
+            <h2>Outcomes</h2>
+          </div>
+          <p className="muted card-note">Allowed, needs review, and blocked so far.</p>
+          {stats ? <OutcomeDonut stats={stats} /> : <p role="status">Loading outcomes…</p>}
+        </section>
+
+        <section className="panel home-threats">
+          <div className="card-head">
+            <Icon name="threat" />
+            <h2>Most common threat types</h2>
+          </div>
+          <p className="muted card-note">What stood out in recent checks, in plain words.</p>
+          {recent.data ? <ThreatList rows={recent.data.threats} /> : <p role="status">Loading threat types…</p>}
+        </section>
+
+        <section className="panel home-recent">
+          <div className="card-head">
+            <Icon name="activity" />
+            <h2>Recent activity</h2>
+          </div>
+          <ErrorNote error={recent.error} />
+          {recent.loading ? <p role="status">Loading recent checks…</p> : null}
+          {recent.data && recent.data.results.length === 0 ? (
+            <EmptyState
+              title="No checks yet"
+              body="Drop a file or paste text in Check a file. AgentShield will tell you if it should reach your assistant."
+              action={<a className="button" href="#/scan">Check a file</a>}
+            />
+          ) : null}
+          {recent.data && recent.data.results.length ? (
+            <ol className="timeline">
+              {recent.data.results.map((row) => (
+                <li key={row.id}>
+                  <a href={`#/report/${encodeURIComponent(row.id)}`}>
+                    <span className="timeline-icon" aria-hidden="true">
+                      <Icon name={iconFor(row)} />
+                    </span>
+                    <DecisionMark decision={row.decision} status={row.status} />
+                    <span className="timeline-copy">
+                      <span>{activityDetail(row, row.detail)}</span>
+                      <span className="muted">{formatWhen(row.created_at)}</span>
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ol>
+          ) : null}
+        </section>
+
+        <section className="panel home-check">
+          <div className="card-head">
+            <Icon name="scan" />
+            <h2>Check a file or text</h2>
+          </div>
+          <ErrorNote error={scanError} />
+          {busy ? <ScanPulse /> : null}
+          <DropZone onFile={runFile} disabled={busy}>
+            <p className="drop-label">Drop a file here</p>
+            <p className="muted">PDF, Word, or a .txt file.</p>
+            <label className="file-button">
+              Choose a file
+              <input
+                type="file"
+                accept=".txt,.text,.pdf,.docx"
+                disabled={busy}
+                onChange={(event) => {
+                  const file = event.target.files && event.target.files[0];
+                  if (file) runFile(file);
+                }}
+              />
+            </label>
+          </DropZone>
+          <form onSubmit={runText}>
+            <label>
+              Paste text
+              <textarea
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                spellCheck={false}
+                placeholder="Paste text you were about to send to an assistant"
+              />
+            </label>
+            <div className="actions">
+              <button type="submit" disabled={busy || !text.trim()}>
+                Check this text
+              </button>
+            </div>
+          </form>
+          {lastResult ? <ResultCard report={lastResult} preview={lastPreview} /> : null}
+        </section>
       </div>
       <Disclaimer text={disclaimer} />
     </>
   );
 }
 
-async function hydrateRecent() {
-  const list = normalizeList(await api.listResults({ limit: 5 }));
-  const details = await Promise.all(
-    list.results.map((row) =>
-      api.result(asText(row.id)).catch(() => null),
-    ),
-  );
+async function hydrateHome() {
+  const list = normalizeList(await api.listResults({ limit: 50 }));
+  const recentRows = list.results.slice(0, 5);
+  const threatRows = list.results.filter((row) => row.decision === "block" || row.decision === "flag").slice(0, 12);
+  const needed = uniqueById([...recentRows, ...threatRows]);
+  const details = await Promise.all(needed.map((row) => api.result(asText(row.id)).catch(() => null)));
+  const byId = new Map(needed.map((row, index) => [asText(row.id), details[index]]));
   return {
     total: list.total,
-    results: list.results.map((row, index) => ({ ...row, detail: details[index] })),
+    byDay: scansByDay(list.results, 7),
+    threats: threatTypeCounts(details.filter(Boolean)),
+    results: recentRows.map((row) => ({ ...row, detail: byId.get(asText(row.id)) || null })),
   };
+}
+
+function uniqueById(rows) {
+  const seen = new Set();
+  const next = [];
+  for (const row of rows) {
+    const id = asText(row && row.id);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    next.push(row);
+  }
+  return next;
+}
+
+function iconFor(row) {
+  if (row && row.status === "failed") return "alert";
+  if (row && row.decision === "block") return "block";
+  if (row && row.decision === "flag") return "alert";
+  return "check";
 }
 
 async function filePreview(file) {

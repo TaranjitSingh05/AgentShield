@@ -5,8 +5,11 @@ import { describeSession } from "../domain/session.js";
 import { asText } from "../domain/view.js";
 import { Disclaimer } from "../components/Disclaimer.jsx";
 import { DropZone } from "../components/DropZone.jsx";
+import { EmptyState } from "../components/EmptyState.jsx";
 import { ErrorNote } from "../components/ErrorNote.jsx";
+import { Icon } from "../components/Icon.jsx";
 import { ResultCard } from "../components/ResultCard.jsx";
+import { ScanPulse } from "../components/ScanPulse.jsx";
 
 export function Scanner() {
   const [text, setText] = useState("");
@@ -69,10 +72,13 @@ export function Scanner() {
 
   return (
     <>
-      <h1>Check a file</h1>
-      <p className="lede">Drop a file or paste text. You will see what happened, why, and what to do next.</p>
+      <header className="page-head">
+        <p className="kicker">Checkpoint</p>
+        <h1>Check a file</h1>
+        <p className="lede">Drop a file or paste text. You will see what happened, why, and what to do next.</p>
+      </header>
       <ErrorNote error={error} />
-      {busy ? <p role="status">Checking… this can take a few seconds.</p> : null}
+      {busy ? <ScanPulse label={busy === "file" ? "Checking this file…" : "Checking this text…"} /> : null}
 
       <DropZone
         onFile={(next) => {
@@ -105,8 +111,12 @@ export function Scanner() {
       </DropZone>
 
       <form className="panel" onSubmit={submitText}>
+        <div className="card-head">
+          <Icon name="paste" />
+          <h2>Or paste text</h2>
+        </div>
         <label>
-          Or paste text
+          Text to check
           <textarea
             value={text}
             onChange={(event) => setText(event.target.value)}
@@ -124,7 +134,12 @@ export function Scanner() {
       {result ? (
         <ResultCard report={result} preview={resultPreview} />
       ) : (
-        <p className="muted">Results appear here. You do not need to copy them into a chatbot.</p>
+        <section className="panel scan-empty">
+          <EmptyState
+            title="No result yet"
+            body="Drop a file or paste text above. The result will show what happened, why, and what to do next."
+          />
+        </section>
       )}
       <Disclaimer text="Detection is not guaranteed. Prompt injection is adversarial; failed or unclear scans must not be treated as safe." />
     </>

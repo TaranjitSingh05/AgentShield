@@ -7,6 +7,7 @@ import { useSessionVersion } from "../hooks/useSessionVersion.js";
 import { DecisionMark } from "../components/DecisionMark.jsx";
 import { EmptyState } from "../components/EmptyState.jsx";
 import { ErrorNote } from "../components/ErrorNote.jsx";
+import { Icon } from "../components/Icon.jsx";
 import { ResultCard } from "../components/ResultCard.jsx";
 import { ShareActions } from "../components/ShareActions.jsx";
 
@@ -50,8 +51,11 @@ export function History() {
 
   return (
     <>
-      <h1>Activity</h1>
-      <p className="lede wide">Everything AgentShield has checked on this PC, in plain language.</p>
+      <header className="page-head">
+        <p className="kicker">History</p>
+        <h1>Activity</h1>
+        <p className="lede wide">Everything AgentShield has checked on this PC, in plain language.</p>
+      </header>
       <div className="filter-pills" role="tablist" aria-label="Filter by outcome">
         {FILTERS.map((item) => (
           <button
@@ -96,44 +100,47 @@ export function History() {
           <p className="muted">
             Showing {start}–{end} of {total}
           </p>
-          <ul className="expand-list">
+          <ol className="timeline expand-timeline">
             {state.data.results.map((row) => {
               const id = asText(row.id);
               const open = openId === id;
               return (
-                <li key={id} className="expand-row">
+                <li key={id} className={`expand-row ${open ? "is-open" : ""}`}>
                   <button
                     type="button"
                     className="expand-toggle"
                     aria-expanded={open}
                     onClick={() => setOpenId(open ? "" : id)}
                   >
+                    <span className="timeline-icon" aria-hidden="true">
+                      <Icon name={row.status === "failed" ? "alert" : row.decision === "block" ? "block" : row.decision === "flag" ? "alert" : "check"} />
+                    </span>
                     <DecisionMark decision={row.decision} status={row.status} />
                     <span className="expand-copy">
                       <strong>{activityDetail(row, row.detail)}</strong>
                       <span className="muted">{formatWhen(row.created_at)}</span>
                     </span>
                   </button>
-                  {open ? (
-                    <div className="expand-body">
-                      {detail.loading ? <p role="status">Loading this result…</p> : null}
-                      <ErrorNote error={detail.error} />
-                      {detail.data ? (
+                  <div className={`expand-body ${open ? "open" : ""}`}>
+                    <div>
+                      {open && detail.loading ? <p role="status">Loading this result…</p> : null}
+                      {open ? <ErrorNote error={detail.error} /> : null}
+                      {open && detail.data ? (
                         <>
                           <ResultCard report={detail.data} />
                           <p>
                             <a href={`#/report/${encodeURIComponent(id)}`}>Open as its own page</a>
                           </p>
                         </>
-                      ) : (
+                      ) : open ? (
                         <ShareActions detail={row} />
-                      )}
+                      ) : null}
                     </div>
-                  ) : null}
+                  </div>
                 </li>
               );
             })}
-          </ul>
+          </ol>
           <div className="actions">
             <button type="button" className="secondary" disabled={page === 0} onClick={() => setPage((current) => current - 1)}>
               Previous

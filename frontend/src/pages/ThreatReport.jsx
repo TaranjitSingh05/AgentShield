@@ -22,7 +22,10 @@ export function ThreatReport({ scanId }) {
   if (!scanId) {
     return (
       <>
-        <h1>Check result</h1>
+        <header className="page-head">
+          <p className="kicker">Result</p>
+          <h1>Check result</h1>
+        </header>
         <EmptyState
           title="No result selected"
           body="Open a row in Activity, or check a file, to see what happened and what to do next."
@@ -36,7 +39,10 @@ export function ThreatReport({ scanId }) {
 
   return (
     <>
-      <h1>Check result</h1>
+      <header className="page-head">
+        <p className="kicker">Result</p>
+        <h1>Check result</h1>
+      </header>
       {state.loading ? <p role="status">Loading this result…</p> : null}
       <ErrorNote error={state.error} />
       {state.data ? <ResultCard report={state.data} preview={preview} /> : null}

@@ -39,9 +39,11 @@ async function mockApi(page) {
   await page.route("**/research/comparison", (route) =>
     json(route, { heldout: null, validation: null, warnings: [], disclaimer: health.disclaimer }),
   );
-  await page.route("**/results/scan-allow", (route) => json(route, reports["scan-allow"]));
-  await page.route("**/results/scan-flag", (route) => json(route, reports["scan-flag"]));
-  await page.route("**/results/scan-block", (route) => json(route, reports["scan-block"]));
+  await page.route("**/results/**", (route) => {
+    const id = decodeURIComponent(route.request().url().split("/results/")[1] || "").split("?")[0];
+    if (reports[id]) return json(route, reports[id]);
+    return json(route, { error: "Not found" }, 404);
+  });
   await page.route("**/results?**", (route) => json(route, { total: summaries.length, results: summaries }));
   await page.route("**/results", (route) => json(route, { total: summaries.length, results: summaries }));
 }
@@ -76,7 +78,7 @@ try {
       });
       await mockApi(page);
       await page.goto(`${base}${shot.hash}`, { waitUntil: "networkidle" });
-      await page.waitForTimeout(350);
+      await page.waitForTimeout(900);
       const file = `${shot.name}-${shot.size[0]}x${shot.size[1]}-${scheme}.png`;
       await page.screenshot({ path: path.join(outDir, file), fullPage: false });
       await page.close();

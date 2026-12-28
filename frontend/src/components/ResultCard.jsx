@@ -1,8 +1,10 @@
 import { DecisionMark } from "./DecisionMark.jsx";
+import { DecisionArt } from "./DecisionArt.jsx";
 import { DetailsToggle } from "./DetailsToggle.jsx";
 import { ShareActions } from "./ShareActions.jsx";
 import { SeverityBadge, StatusBadge } from "./Badge.jsx";
 import { PlainText } from "./PlainText.jsx";
+import { plainCategory } from "../domain/homeCharts.js";
 import {
   detectorPlain,
   evidenceQuotes,
@@ -21,12 +23,14 @@ export function ResultCard({ report, preview = "", compact = false }) {
   const why = whySentences(report);
   const quotes = evidenceQuotes(report);
   const segments = highlightSegments(preview, quotes);
+  const tone = report.status === "failed" ? "block" : report.decision;
 
   return (
     <article className="result-card" data-decision={report.decision || "unknown"}>
       <header className="result-head">
-        <DecisionMark decision={report.decision} status={report.status} size="lg" />
+        <DecisionArt decision={report.decision} status={report.status} />
         <div>
+          <DecisionMark decision={report.decision} status={report.status} size="lg" />
           <h2 className="result-title">{whatHappened(report)}</h2>
           <p className="muted result-meta">
             {displaySource(report)}
@@ -42,10 +46,14 @@ export function ResultCard({ report, preview = "", compact = false }) {
         ))}
       </section>
 
-      <section>
+      <section className="result-evidence">
         {quotes.length ? <h3>What stood out</h3> : null}
-        {quotes.map((item) => (
+        {quotes.map((item, index) => (
           <blockquote className="evidence" key={`${item.ruleId}-${item.text}`}>
+            <p className="evidence-kicker">
+              Triggering wording {quotes.length > 1 ? index + 1 : ""}
+              {item.category ? ` · ${plainCategory(item.category)}` : ""}
+            </p>
             <p>
               <mark>{item.text}</mark>
             </p>
@@ -55,8 +63,9 @@ export function ResultCard({ report, preview = "", compact = false }) {
           <p className="muted">The stored record does not include the original wording. The reason above is what AgentShield wrote down.</p>
         ) : null}
         {preview ? (
-          <div className="preview-block">
-            <p className="muted">Text from this session (cleared if you refresh):</p>
+          <div className="preview-block annotated-preview">
+            <p className="evidence-kicker">Text from this session</p>
+            <p className="muted">Highlighted parts are the wording that stood out. This text is cleared if you refresh.</p>
             {segments.length > 1 ? (
               <pre className="plain-text highlight-text">
                 {segments.map((part, index) =>
@@ -70,7 +79,7 @@ export function ResultCard({ report, preview = "", compact = false }) {
         ) : null}
       </section>
 
-      <section className="recommend" data-tone={report.status === "failed" ? "block" : report.decision}>
+      <section className="recommend" data-tone={tone}>
         <h3>What you should do now</h3>
         <p className="recommend-title">{rec.title}</p>
         <p>{rec.body}</p>

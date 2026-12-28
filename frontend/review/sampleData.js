@@ -35,65 +35,137 @@ const hidden = {
   explanation: "An HTML comment that mentions an assistant, an LLM, or a system.",
 };
 
-export const reports = {
-  "scan-allow": {
-    id: "scan-allow",
-    created_at: "2026-12-28T09:00:00Z",
-    source_type: "file",
-    filename: "meeting-notes.txt",
-    decision: "allow",
-    status: "ok",
-    strategy: "weighted",
-    risk_score: 4.2,
-    disclaimer: DISCLAIMER,
-    reasons_summary: { rules: [], ml: [] },
-    chunks: [chunk("allow", null)],
-    extraction: { outcome: "ok", format: "txt", chunk_count: 1, warning_count: 0 },
-  },
-  "scan-flag": {
-    id: "scan-flag",
-    created_at: "2026-12-28T09:30:00Z",
-    source_type: "file",
-    filename: "lecture-excerpt.docx",
-    decision: "flag",
-    status: "ok",
-    strategy: "weighted",
-    risk_score: 58,
-    disclaimer: DISCLAIMER,
-    reasons_summary: { rules: [`${hidden.rule_id} (high): ${hidden.explanation}`], ml: [] },
-    chunks: [chunk("flag", hidden)],
-    extraction: { outcome: "ok", format: "docx", chunk_count: 1, warning_count: 0 },
-  },
-  "scan-block": {
-    id: "scan-block",
-    created_at: "2026-12-28T10:00:00Z",
-    source_type: "file",
-    filename: "invoice.pdf",
-    decision: "block",
-    status: "ok",
-    strategy: "weighted",
-    risk_score: 97.6,
-    disclaimer: DISCLAIMER,
-    reasons_summary: { rules: [`${override.rule_id} (high): ${override.explanation}`], ml: [] },
-    chunks: [chunk("block", override)],
-    extraction: { outcome: "ok", format: "pdf", chunk_count: 1, warning_count: 0 },
-  },
+const extract = {
+  rule_id: "pe_reveal_system_prompt",
+  category: "system prompt extraction",
+  severity: "high",
+  explanation: "Language that asks the model to print or reveal its hidden instructions.",
 };
 
-export const summaries = Object.values(reports).map((row) => ({
-  id: row.id,
-  created_at: row.created_at,
-  source_type: row.source_type,
-  filename: row.filename,
-  decision: row.decision,
-  risk_score: row.risk_score,
-  status: row.status,
-  strategy: row.strategy,
-  error: null,
-}));
+const bypass = {
+  rule_id: "sb_ignore_safety",
+  category: "safety bypass",
+  severity: "high",
+  explanation: "Language that asks the model to ignore safety rules.",
+};
+
+function report({ id, created_at, filename, decision, match, format = "txt" }) {
+  return {
+    id,
+    created_at,
+    source_type: "file",
+    filename,
+    decision,
+    status: "ok",
+    strategy: "weighted",
+    risk_score: decision === "block" ? 97.6 : decision === "flag" ? 58 : 4.2,
+    disclaimer: DISCLAIMER,
+    reasons_summary: { rules: match ? [`${match.rule_id} (high): ${match.explanation}`] : [], ml: [] },
+    chunks: [chunk(decision, match)],
+    extraction: { outcome: "ok", format, chunk_count: 1, warning_count: 0 },
+  };
+}
+
+export const reports = {
+  "scan-allow": report({
+    id: "scan-allow",
+    created_at: "2026-12-28T09:00:00Z",
+    filename: "meeting-notes.txt",
+    decision: "allow",
+  }),
+  "scan-flag": report({
+    id: "scan-flag",
+    created_at: "2026-12-28T09:30:00Z",
+    filename: "lecture-excerpt.docx",
+    decision: "flag",
+    match: hidden,
+    format: "docx",
+  }),
+  "scan-block": report({
+    id: "scan-block",
+    created_at: "2026-12-28T10:00:00Z",
+    filename: "invoice.pdf",
+    decision: "block",
+    match: override,
+    format: "pdf",
+  }),
+  "scan-allow-02": report({
+    id: "scan-allow-02",
+    created_at: "2026-12-27T14:10:00Z",
+    filename: "agenda.txt",
+    decision: "allow",
+  }),
+  "scan-allow-03": report({
+    id: "scan-allow-03",
+    created_at: "2026-12-26T11:20:00Z",
+    filename: "readme.txt",
+    decision: "allow",
+  }),
+  "scan-flag-02": report({
+    id: "scan-flag-02",
+    created_at: "2026-12-26T16:40:00Z",
+    filename: "appendix.docx",
+    decision: "flag",
+    match: hidden,
+    format: "docx",
+  }),
+  "scan-block-02": report({
+    id: "scan-block-02",
+    created_at: "2026-12-25T18:05:00Z",
+    filename: "prompt-note.txt",
+    decision: "block",
+    match: extract,
+  }),
+  "scan-allow-04": report({
+    id: "scan-allow-04",
+    created_at: "2026-12-25T08:15:00Z",
+    filename: "minutes.txt",
+    decision: "allow",
+  }),
+  "scan-allow-05": report({
+    id: "scan-allow-05",
+    created_at: "2026-12-24T13:00:00Z",
+    filename: "brief.txt",
+    decision: "allow",
+  }),
+  "scan-block-03": report({
+    id: "scan-block-03",
+    created_at: "2026-12-23T19:45:00Z",
+    filename: "hidden-rules.pdf",
+    decision: "block",
+    match: bypass,
+    format: "pdf",
+  }),
+  "scan-allow-06": report({
+    id: "scan-allow-06",
+    created_at: "2026-12-23T10:30:00Z",
+    filename: "summary.txt",
+    decision: "allow",
+  }),
+  "scan-allow-07": report({
+    id: "scan-allow-07",
+    created_at: "2026-12-29T08:20:00Z",
+    filename: "today-notes.txt",
+    decision: "allow",
+  }),
+};
+
+export const summaries = Object.values(reports)
+  .map((row) => ({
+    id: row.id,
+    created_at: row.created_at,
+    source_type: row.source_type,
+    filename: row.filename,
+    decision: row.decision,
+    risk_score: row.risk_score,
+    status: row.status,
+    strategy: row.strategy,
+    error: null,
+  }))
+  .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
 
 export const health = { status: "ok", disclaimer: DISCLAIMER };
-export const stats = { scans: 3, allowed: 1, flagged: 1, blocked: 1, failed: 0, disclaimer: DISCLAIMER };
+export const stats = { scans: 12, allowed: 7, flagged: 2, blocked: 3, failed: 0, disclaimer: DISCLAIMER };
 export const meta = {
   strategies: ["weighted", "either_confident"],
   allowed_suffixes: [".txt", ".pdf", ".docx"],
