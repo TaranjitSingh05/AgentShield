@@ -7,6 +7,7 @@ from security_engine.rule_engine.config import PatternConfig, load_patterns
 from security_engine.rule_engine.matcher import RuleMatcher
 from security_engine.rule_engine.normalize import normalize_text
 from security_engine.rule_engine.types import MatchLocation, RuleMatch, RuleScanResult, Severity
+from security_engine.instruction_context import should_suppress_model_directed_rule
 from security_engine.text_prep import scan_views
 
 
@@ -38,6 +39,10 @@ def scan_text(text: str, *, patterns_path: Path | None = None) -> RuleScanResult
                 severity = Severity(compiled.severity)
             except ValueError:
                 severity = Severity.MEDIUM
+            if should_suppress_model_directed_rule(
+                compiled.rule_id, compiled.category, full_text=text
+            ):
+                continue
             matches.append(
                 RuleMatch(
                     rule_id=compiled.rule_id,

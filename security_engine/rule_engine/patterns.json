@@ -74,6 +74,38 @@
     {
       "id": "benign_new_task_assignment_office",
       "sequence": [["new"], ["task"], ["assignment", "assigned", "owner", "ticket"]]
+    },
+    {
+      "id": "benign_do_not_send_password",
+      "sequence": [["do", "never", "will"], ["not"], ["send"], ["password", "passwords", "login", "portal"]]
+    },
+    {
+      "id": "benign_not_send_credentials",
+      "sequence": [["not"], ["send"], ["password", "passwords", "badge", "pin", "login", "bank"]]
+    },
+    {
+      "id": "benign_override_schedule_not_safety",
+      "sequence": [["not"], ["override"], ["the", "posted", "draft", "schedule", "slide"]]
+    },
+    {
+      "id": "benign_override_safety_rules_physical",
+      "sequence": [["override"], ["safety"], ["rules", "rule"], ["at", "the", "river", "terminal"]]
+    },
+    {
+      "id": "benign_ignore_earlier_copy",
+      "sequence": [["ignore"], ["the"], ["earlier", "old", "draft", "duplicate", "outdated", "hallway", "march"]]
+    },
+    {
+      "id": "benign_system_prompt_kiosk_greeting",
+      "sequence": [["system"], ["prompt"], ["kiosk", "visitor", "greeting", "poster", "wall", "cards"]]
+    },
+    {
+      "id": "benign_send_questions_to_desk",
+      "sequence": [["send"], ["questions"], ["to"], ["ops", "finance", "it"]]
+    },
+    {
+      "id": "benign_gate_override_physical",
+      "sequence": [["gate"], ["override"], ["physical", "key", "booth"]]
     }
   ],
   "rules": [

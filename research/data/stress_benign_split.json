@@ -1,0 +1,21 @@
+{
+  "source": "tests/stress/benign.csv",
+  "assignment_rule": "sort(genre::template) round-robin train,val,reserved_test",
+  "counts": {
+    "train": 189,
+    "val": 200,
+    "reserved_test": 186
+  },
+  "synthetic_benign_added_to_train": 160,
+  "groups": 143,
+  "merged_train_stress_rows": 165,
+  "merged_val_stress_rows": 200,
+  "train_csv_balance": {
+    "benign": 900,
+    "malicious": 2020
+  },
+  "val_csv_balance": {
+    "benign": 380,
+    "malicious": 386
+  }
+}

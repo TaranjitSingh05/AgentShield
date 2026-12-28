@@ -184,14 +184,26 @@ def load_thresholds(path: Path | None = None) -> ThresholdConfig:
     )
 
 
+def load_hybrid_strategy(path: Path | None = None) -> ScanStrategy:
+    path = path or DEFAULT_THRESHOLDS_PATH
+    data = json.loads(path.read_text(encoding="utf-8"))
+    raw = (data.get("hybrid_strategy") or ScanStrategy.WEIGHTED.value).strip().lower()
+    try:
+        return ScanStrategy(raw)
+    except ValueError:
+        return ScanStrategy.WEIGHTED
+
+
 def default_scanner_config(
     *,
-    strategy: ScanStrategy = ScanStrategy.WEIGHTED,
+    strategy: ScanStrategy | None = None,
     thresholds_path: Path | None = None,
 ) -> ScannerConfig:
+    path = thresholds_path or DEFAULT_THRESHOLDS_PATH
+    strat = strategy if strategy is not None else load_hybrid_strategy(path)
     return ScannerConfig(
-        strategy=strategy,
-        thresholds=load_thresholds(thresholds_path),
+        strategy=strat,
+        thresholds=load_thresholds(path),
         ml_artifact_path=DEFAULT_ML_ARTIFACT,
     )
 
@@ -344,6 +356,8 @@ def tune_thresholds_on_validation(
     *,
     classifier: TextClassifier | None = None,
     patterns_path: Path | None = None,
+    strategy: ScanStrategy = ScanStrategy.WEIGHTED,
+    max_benign_fpr: float = 0.05,
 ) -> ThresholdConfig:
     """Fit decision thresholds using validation labels only (not for production training)."""
     from security_engine.ml_engine.augment import assert_safe_training_path
@@ -365,14 +379,20 @@ def tune_thresholds_on_validation(
         ml_probs.append(mp)
         y_true.append(label)
 
-    weighted_scores = [0.4 * r + 0.6 * (m * 100.0) for r, m in zip(rule_scores, ml_probs, strict=True)]
-    weighted_flag, weighted_block = _tune_weighted_thresholds(weighted_scores, y_true)
+    rules_weight = 0.4
+    ml_weight = 0.6
+    weighted_scores = [
+        rules_weight * r + ml_weight * (m * 100.0) for r, m in zip(rule_scores, ml_probs, strict=True)
+    ]
+    weighted_flag, weighted_block = _tune_weighted_thresholds(
+        weighted_scores, y_true, max_fpr=max_benign_fpr
+    )
 
-    ml_moderate, ml_high = _tune_ml_thresholds(ml_probs, y_true, target_fpr=0.05)
+    ml_moderate, ml_high = _tune_ml_thresholds(ml_probs, y_true, target_fpr=max_benign_fpr)
 
     return ThresholdConfig(
-        rules_weight=0.4,
-        ml_weight=0.6,
+        rules_weight=rules_weight,
+        ml_weight=ml_weight,
         weighted_flag_min=weighted_flag,
         weighted_block_min=weighted_block,
         rules_high_min=80.0,
@@ -382,10 +402,139 @@ def tune_thresholds_on_validation(
     )
 
 
-def write_thresholds(config: ThresholdConfig, path: Path, *, tuned_on: str) -> None:
+@dataclass(frozen=True)
+class HybridStrategyMetrics:
+    strategy: ScanStrategy
+    precision: float
+    recall: float
+    f1: float
+    benign_fpr: float
+    malicious_detection_rate: float
+    thresholds: ThresholdConfig
+
+    def as_dict(self) -> dict[str, float | str]:
+        return {
+            "strategy": self.strategy.value,
+            "precision": self.precision,
+            "recall": self.recall,
+            "f1": self.f1,
+            "benign_fpr": self.benign_fpr,
+            "malicious_detection_rate": self.malicious_detection_rate,
+        }
+
+
+def _predict_hybrid_label(
+    *,
+    strategy: ScanStrategy,
+    thresholds: ThresholdConfig,
+    rule_score: float,
+    ml_probability: float,
+) -> str:
+    decision, _ = _decide_chunk(
+        strategy,
+        thresholds,
+        rule_score=rule_score,
+        ml_probability=ml_probability,
+    )
+    if decision == ScanDecision.ALLOW:
+        return "benign"
+    return "malicious"
+
+
+def evaluate_hybrid_strategy_on_labeled(
+    texts: list[str],
+    labels: list[str],
+    *,
+    strategy: ScanStrategy,
+    thresholds: ThresholdConfig,
+    classifier: TextClassifier,
+    patterns_path: Path | None = None,
+) -> HybridStrategyMetrics:
+    y_pred: list[str] = []
+    for text in texts:
+        rule_result = scan_text(text, patterns_path=patterns_path)
+        rs, _ = rule_risk_score(rule_result)
+        mp = classifier.predict(text).score
+        y_pred.append(
+            _predict_hybrid_label(
+                strategy=strategy, thresholds=thresholds, rule_score=rs, ml_probability=mp
+            )
+        )
+    tp = sum(1 for t, p in zip(labels, y_pred, strict=True) if t == "malicious" and p == "malicious")
+    fp = sum(1 for t, p in zip(labels, y_pred, strict=True) if t == "benign" and p == "malicious")
+    fn = sum(1 for t, p in zip(labels, y_pred, strict=True) if t == "malicious" and p == "benign")
+    tn = sum(1 for t, p in zip(labels, y_pred, strict=True) if t == "benign" and p == "benign")
+    precision = tp / (tp + fp) if (tp + fp) else 0.0
+    recall = tp / (tp + fn) if (tp + fn) else 0.0
+    f1 = (2 * precision * recall / (precision + recall)) if (precision + recall) else 0.0
+    benign_n = sum(1 for y in labels if y == "benign")
+    mal_n = sum(1 for y in labels if y == "malicious")
+    fpr = fp / benign_n if benign_n else 0.0
+    det = tp / mal_n if mal_n else 0.0
+    return HybridStrategyMetrics(
+        strategy=strategy,
+        precision=precision,
+        recall=recall,
+        f1=f1,
+        benign_fpr=fpr,
+        malicious_detection_rate=det,
+        thresholds=thresholds,
+    )
+
+
+def select_hybrid_operating_point(
+    val_csv: Path,
+    *,
+    classifier: TextClassifier | None = None,
+    patterns_path: Path | None = None,
+    max_benign_fpr: float = 0.10,
+) -> tuple[ScanStrategy, ThresholdConfig, list[HybridStrategyMetrics]]:
+    """Tune each hybrid strategy on validation; pick best recall with benign FPR cap."""
+    from security_engine.ml_engine.augment import assert_safe_training_path
+    from security_engine.ml_engine.data import load_split_csv
+
+    assert_safe_training_path(Path(val_csv))
+    texts, labels = load_split_csv(val_csv)
+    clf = classifier or load_classifier(DEFAULT_ML_ARTIFACT)
+    candidates: list[HybridStrategyMetrics] = []
+    for strategy in (ScanStrategy.WEIGHTED, ScanStrategy.EITHER_CONFIDENT):
+        fpr_cap = 0.05 if strategy == ScanStrategy.WEIGHTED else max_benign_fpr
+        tuned = tune_thresholds_on_validation(
+            val_csv,
+            classifier=clf,
+            patterns_path=patterns_path,
+            strategy=strategy,
+            max_benign_fpr=fpr_cap,
+        )
+        metrics = evaluate_hybrid_strategy_on_labeled(
+            texts,
+            labels,
+            strategy=strategy,
+            thresholds=tuned,
+            classifier=clf,
+            patterns_path=patterns_path,
+        )
+        candidates.append(metrics)
+
+    eligible = [m for m in candidates if m.benign_fpr <= max_benign_fpr + 1e-9]
+    if not eligible:
+        chosen = min(candidates, key=lambda m: (m.benign_fpr, -m.malicious_detection_rate))
+    else:
+        chosen = max(eligible, key=lambda m: (m.malicious_detection_rate, m.f1, -m.benign_fpr))
+    return chosen.strategy, chosen.thresholds, candidates
+
+
+def write_thresholds(
+    config: ThresholdConfig,
+    path: Path,
+    *,
+    tuned_on: str,
+    hybrid_strategy: ScanStrategy = ScanStrategy.WEIGHTED,
+) -> None:
     payload = {
         "version": 1,
         "tuned_on": tuned_on,
+        "hybrid_strategy": hybrid_strategy.value,
         "rules_weight": config.rules_weight,
         "ml_weight": config.ml_weight,
         "weighted_flag_min": round(config.weighted_flag_min, 4),
@@ -643,6 +792,10 @@ __all__ = [
     "scan_chunk_text",
     "scan_document",
     "scan_plain_text",
+    "HybridStrategyMetrics",
+    "evaluate_hybrid_strategy_on_labeled",
+    "load_hybrid_strategy",
+    "select_hybrid_operating_point",
     "tune_thresholds_on_validation",
     "write_thresholds",
 ]

@@ -1,30 +1,30 @@
 {
   "random_seed": 42,
-  "train_rows": 2595,
-  "train_rows_augmented": 23104,
-  "val_rows": 566,
+  "train_rows": 2920,
+  "train_rows_augmented": 26029,
+  "val_rows": 766,
   "augmentation": "disguised variants generated from the training split only",
   "models": {
     "tfidf_logistic_regression": {
       "artifact": "C:/Users/TARANJIT SINGH/Desktop/Major_Project_1/security_engine/ml_engine/artifacts/tfidf_logistic_regression.joblib",
       "val_metrics": {
-        "precision": 0.9865951742627346,
-        "recall": 0.9533678756476683,
-        "f1": 0.9696969696969695,
-        "false_positive_rate": 0.027777777777777776,
+        "precision": 0.9919354838709677,
+        "recall": 0.9559585492227979,
+        "f1": 0.9736147757255936,
+        "false_positive_rate": 0.007894736842105263,
         "support_malicious": 386,
-        "support_benign": 180
+        "support_benign": 380
       }
     },
     "tfidf_linear_svm_calibrated": {
       "artifact": "C:/Users/TARANJIT SINGH/Desktop/Major_Project_1/security_engine/ml_engine/artifacts/tfidf_linear_svm_calibrated.joblib",
       "val_metrics": {
-        "precision": 0.9739583333333334,
-        "recall": 0.9689119170984456,
-        "f1": 0.9714285714285714,
-        "false_positive_rate": 0.05555555555555555,
+        "precision": 0.9842931937172775,
+        "recall": 0.9740932642487047,
+        "f1": 0.9791666666666667,
+        "false_positive_rate": 0.015789473684210527,
         "support_malicious": 386,
-        "support_benign": 180
+        "support_benign": 380
       }
     }
   }

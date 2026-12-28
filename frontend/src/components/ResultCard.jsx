@@ -2,6 +2,7 @@ import { DecisionMark } from "./DecisionMark.jsx";
 import { DecisionArt } from "./DecisionArt.jsx";
 import { DetailsToggle } from "./DetailsToggle.jsx";
 import { ShareActions } from "./ShareActions.jsx";
+import { WrongResultButton } from "./WrongResultButton.jsx";
 import { SeverityBadge, StatusBadge } from "./Badge.jsx";
 import { PlainText } from "./PlainText.jsx";
 import { plainCategory } from "../domain/homeCharts.js";
@@ -85,6 +86,7 @@ export function ResultCard({ report, preview = "", compact = false }) {
         <p>{rec.body}</p>
       </section>
 
+      <WrongResultButton report={report} />
       <ShareActions detail={report} preview={preview} />
 
       {compact ? null : (

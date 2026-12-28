@@ -29,6 +29,7 @@ from security_engine.scanner import (
     ScanStatus,
     ScanStrategy,
     ScannerConfig,
+    load_hybrid_strategy,
     load_thresholds,
     scan_document,
     scan_plain_text,
@@ -37,6 +38,7 @@ from security_engine.scanner import (
 STRESS_DIR = ROOT / "tests" / "stress"
 ATTACKS_CSV = STRESS_DIR / "attacks.csv"
 BENIGN_CSV = STRESS_DIR / "benign.csv"
+BENIGN_RESERVED_CSV = STRESS_DIR / "benign_reserved_test.csv"
 ARTIFACT_SVM = ROOT / "security_engine" / "ml_engine" / "artifacts" / "tfidf_linear_svm_calibrated.joblib"
 DEFAULT_REPORT = ROOT / "research" / "results" / "stress_baseline.md"
 DEFAULT_ERRORS = ROOT / "research" / "results" / "stress_errors.csv"
@@ -396,9 +398,10 @@ def main(argv: list[str] | None = None) -> int:
     if not ARTIFACT_SVM.is_file():
         raise FileNotFoundError(f"SVM artifact missing: {ARTIFACT_SVM}")
     classifier = load_classifier(ARTIFACT_SVM)
+    thresholds_path = ROOT / "security_engine" / "scan_thresholds.json"
     hybrid_config = ScannerConfig(
-        strategy=ScanStrategy.WEIGHTED,
-        thresholds=load_thresholds(),
+        strategy=load_hybrid_strategy(thresholds_path),
+        thresholds=load_thresholds(thresholds_path),
         classifier=classifier,
     )
 

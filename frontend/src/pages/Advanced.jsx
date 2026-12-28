@@ -1,6 +1,8 @@
 import { Research } from "./Research.jsx";
 import { Settings } from "./Settings.jsx";
 import { isDesktopApp } from "../domain/desktop.js";
+import { exportWrongResultReportsJson, listWrongResultReports } from "../domain/wrongResultFeedback.js";
+import { downloadText } from "../domain/reportShare.js";
 
 export function Advanced({ section }) {
   const current = section === "research" || section === "settings" ? section : "hub";
@@ -27,6 +29,16 @@ export function Advanced({ section }) {
 }
 
 function Hub() {
+  const wrongCount = listWrongResultReports().length;
+
+  function exportWrongResults() {
+    downloadText(
+      "agentshield-wrong-results.json",
+      exportWrongResultReportsJson(),
+      "application/json;charset=utf-8",
+    );
+  }
+
   return (
     <div className="card-grid">
       <a className="choice-card" href="#/advanced/settings">
@@ -43,6 +55,17 @@ function Hub() {
           <p>Change the folders this PC is allowed to scan, or walk through first-run setup.</p>
         </a>
       ) : null}
+      <div className="choice-card">
+        <h2>Wrong-result feedback</h2>
+        <p>
+          {wrongCount
+            ? `${wrongCount} local report${wrongCount === 1 ? "" : "s"} saved in this browser.`
+            : "No local wrong-result reports yet."}
+        </p>
+        <button type="button" className="button secondary" onClick={exportWrongResults} disabled={!wrongCount}>
+          Export wrong-result reports (JSON)
+        </button>
+      </div>
     </div>
   );
 }

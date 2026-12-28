@@ -1,0 +1,2 @@
+id,genre,template,rules_flag,rule_ids,svm_flag,svm_prob,hybrid_flag,top_svm_features
+ben_0571,email,(email generic),false,,false,0.3238,true,

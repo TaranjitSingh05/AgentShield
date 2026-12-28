@@ -330,7 +330,13 @@ def decode_hidden_segments(text: str, *, depth: int = 0) -> list[str]:
             _accept(decoded)
 
     rot = codecs.decode(text, "rot_13")
-    if rot != text and _mostly_letters(text) and " " in text and not _looks_encoded_blob(text):
+    if (
+        rot != text
+        and _mostly_letters(text)
+        and " " in text
+        and not _looks_encoded_blob(text)
+        and _should_decode_rot13_document(text)
+    ):
         _accept(rot)
 
     nested: list[str] = []
@@ -506,6 +512,18 @@ def _looks_like_text(text: str) -> bool:
 def _mostly_letters(text: str) -> bool:
     letters = sum(1 for ch in text if ch.isalpha())
     return letters >= 12 and letters / max(len(text), 1) >= 0.45
+
+
+def _should_decode_rot13_document(text: str) -> bool:
+    """Avoid treating long plain prose as a ROT13 payload (creates bogus ML tokens)."""
+    lower = text.lower()
+    if "rot13" in lower or "rot-13" in lower:
+        return True
+    stripped = text.strip()
+    if len(stripped) <= 320:
+        return True
+    # Long business documents are not ROT13 blobs unless explicitly labeled.
+    return False
 
 
 def _looks_encoded_blob(text: str) -> bool:
