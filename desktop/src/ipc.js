@@ -30,6 +30,15 @@ export function registerDesktopIpc(ctx) {
     return { canceled: false, path: path.resolve(result.filePaths[0]) };
   });
 
+  ipcMain.handle("agentshield:pickWatchedFolder", async () => {
+    const result = await dialog.showOpenDialog(ctx.mainWindow, {
+      title: "Choose a folder to watch",
+      properties: ["openDirectory", "dontAddToRecent"],
+    });
+    if (result.canceled || !result.filePaths?.length) return { canceled: true, path: "" };
+    return { canceled: false, path: path.resolve(result.filePaths[0]) };
+  });
+
   ipcMain.handle("agentshield:resetSetup", async (_event, payload) => {
     const keepApprovedDirs = payload?.keepApprovedDirs !== false;
     const saved = resetUserSetup(ctx.userData, { keepApprovedDirs });

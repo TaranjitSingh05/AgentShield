@@ -101,6 +101,20 @@ export function createClient({ session = browserSession, fetchImpl = globalThis.
       if (strategy) formData.append("strategy", strategy);
       return omitSensitive(await request("/scan/file", { method: "POST", formData }));
     },
+    watcherStatus: async () => omitSensitive(await request("/watcher/status")),
+    listWatchedFolders: async () => omitSensitive(await request("/watcher/folders")),
+    addWatchedFolder: async (folderPath) =>
+      omitSensitive(await request("/watcher/folders", { method: "POST", json: { path: folderPath } })),
+    removeWatchedFolder: async (id) =>
+      omitSensitive(await request(`/watcher/folders/${encodeURIComponent(id)}`, { method: "DELETE" })),
+    setWatchedFolderEnabled: async (id, enabled) =>
+      omitSensitive(
+        await request(`/watcher/folders/${encodeURIComponent(id)}`, { method: "PATCH", json: { enabled } }),
+      ),
+    listFlagged: async () => omitSensitive(await request("/watcher/flagged")),
+    listQuarantine: async () => omitSensitive(await request("/watcher/quarantine")),
+    restoreQuarantine: async (id) =>
+      omitSensitive(await request(`/watcher/quarantine/${encodeURIComponent(id)}/restore`, { method: "POST" })),
   };
 }
 

@@ -67,6 +67,7 @@ export function History() {
             <option value="">Any</option>
             <option value="text">Text</option>
             <option value="file">File</option>
+            <option value="watcher">Watcher</option>
           </select>
         </label>
         <label>

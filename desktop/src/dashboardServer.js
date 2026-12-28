@@ -2,8 +2,8 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 
-const API_PREFIXES = ["/health", "/meta", "/stats", "/results", "/scan", "/research"];
-const API_METHODS = new Set(["GET", "POST", "HEAD", "OPTIONS"]);
+const API_PREFIXES = ["/health", "/meta", "/stats", "/results", "/scan", "/research", "/watcher"];
+const API_METHODS = new Set(["GET", "POST", "HEAD", "OPTIONS", "DELETE", "PATCH"]);
 const STATIC_METHODS = new Set(["GET", "HEAD"]);
 
 const CONTENT_TYPES = new Map([

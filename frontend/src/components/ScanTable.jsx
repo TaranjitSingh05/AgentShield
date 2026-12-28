@@ -25,7 +25,15 @@ export function ScanTable({ rows }) {
             return (
               <tr key={id || JSON.stringify(row.created_at)}>
                 <td>{formatWhen(row.created_at)}</td>
-                <td>{row.source_type === "file" ? "File" : row.source_type === "text" ? "Text" : asText(row.source_type)}</td>
+                <td>
+                  {row.source_type === "file"
+                    ? "File"
+                    : row.source_type === "text"
+                      ? "Text"
+                      : row.source_type === "watcher"
+                        ? "Watcher"
+                        : asText(row.source_type)}
+                </td>
                 <td>{asText(row.filename) || (row.source_type === "text" ? "Pasted text" : "—")}</td>
                 <td>
                   <DecisionBadge decision={row.decision} />

@@ -96,6 +96,8 @@ test("stats normalizer and charts ignore missing numbers", () => {
 
 test("routes and in-memory previews stay out of the address bar payload", () => {
   assert.deepEqual(parseHash("#/report/abc-def"), { name: "report", id: "abc-def" });
+  assert.deepEqual(parseHash("#/watched"), { name: "watched" });
+  assert.deepEqual(parseHash("#/quarantine"), { name: "quarantine" });
   assert.equal(parseHash("#/nope").name, "overview");
   clearPreviews();
   rememberScan("scan-1", "<b>not html</b>");

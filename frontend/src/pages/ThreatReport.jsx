@@ -65,7 +65,15 @@ export function ThreatReport({ scanId }) {
               </div>
               <div>
                 <dt>Source</dt>
-                <dd>{report.source_type === "file" ? "File" : report.source_type === "text" ? "Text" : asText(report.source_type)}</dd>
+                <dd>
+                  {report.source_type === "file"
+                    ? "File"
+                    : report.source_type === "text"
+                      ? "Text"
+                      : report.source_type === "watcher"
+                        ? "Watcher"
+                        : asText(report.source_type)}
+                </dd>
               </div>
               <div>
                 <dt>Name</dt>
@@ -79,6 +87,18 @@ export function ThreatReport({ scanId }) {
                 <dt>Scan id</dt>
                 <dd>{asText(report.id)}</dd>
               </div>
+              {report.watcher && typeof report.watcher === "object" ? (
+                <>
+                  <div>
+                    <dt>Watcher action</dt>
+                    <dd>{asText(report.watcher.action) || "—"}</dd>
+                  </div>
+                  <div>
+                    <dt>Watched path</dt>
+                    <dd>{asText(report.watcher.path) || "—"}</dd>
+                  </div>
+                </>
+              ) : null}
             </dl>
             {asText(report.error) ? (
               <p>

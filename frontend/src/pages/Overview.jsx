@@ -40,6 +40,7 @@ export function Overview() {
   const health = useAsync(() => api.health(), [version]);
   const statsState = useAsync(() => api.stats().then(normalizeStats), [version]);
   const recent = useAsync(() => api.listResults({ limit: 5 }).then(normalizeList), [version]);
+  const watcher = useAsync(() => api.watcherStatus(), [version]);
   const disclaimer = statsState.data?.disclaimer || health.data?.disclaimer || "";
 
   useEffect(() => {
@@ -78,6 +79,17 @@ export function Overview() {
               <span>MCP guard</span>
               <Badge tone={serviceTone(services.mcp?.status)}>{services.mcp?.status || "unknown"}</Badge>
               {services.mcp?.detail ? <span className="muted">{services.mcp.detail}</span> : null}
+            </li>
+            <li>
+              <span>Folder watcher</span>
+              <Badge tone={serviceTone(watcher.data?.running ? "running" : "stopped")}>
+                {watcher.data?.running ? "running" : "stopped"}
+              </Badge>
+              <span className="muted">
+                {watcher.data
+                  ? `${watcher.data.folder_count} folder(s), ${watcher.data.flagged_count} flagged, ${watcher.data.quarantine_count} quarantined`
+                  : ""}
+              </span>
             </li>
           </ul>
           {services.mcp?.lastConnectedAt ? (
@@ -131,6 +143,18 @@ export function Overview() {
           ))}
         </section>
       ) : null}
+      <section className="panel">
+        <h2>Folder watcher</h2>
+        <ErrorNote error={watcher.error} />
+        {watcher.loading ? <p role="status">Loading watcher status…</p> : null}
+        {watcher.data ? (
+          <p>
+            The watcher is {watcher.data.running ? "running" : "not looping right now"} with {watcher.data.folder_count}{" "}
+            enabled folder(s). Open <a href="#/watched">Watched folders</a> or <a href="#/quarantine">Quarantine</a>.
+            Watcher scans also appear in <a href="#/history">scan history</a> with source Watcher.
+          </p>
+        ) : null}
+      </section>
       <section className="panel">
         <h2>Recent scans</h2>
         <ErrorNote error={recent.error} />

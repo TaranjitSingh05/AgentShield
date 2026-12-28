@@ -17,6 +17,7 @@ export default defineConfig({
       "/results": proxied,
       "/scan": proxied,
       "/research": proxied,
+      "/watcher": proxied,
     },
   },
 });

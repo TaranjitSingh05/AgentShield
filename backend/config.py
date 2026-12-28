@@ -42,3 +42,10 @@ def instance_dir() -> Path:
 
 def default_database_path() -> Path:
     return instance_dir() / "scans.sqlite"
+
+
+def default_quarantine_path() -> Path:
+    override = os.environ.get("AGENTSHIELD_QUARANTINE_DIR", "").strip()
+    if override:
+        return Path(override)
+    return instance_dir() / "quarantine"

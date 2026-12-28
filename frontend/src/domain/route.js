@@ -10,6 +10,8 @@ export function parseHash(hash) {
   if (head === "settings") return { name: "settings" };
   if (head === "setup") return { name: "setup" };
   if (head === "connect") return { name: "connect" };
+  if (head === "watched") return { name: "watched" };
+  if (head === "quarantine") return { name: "quarantine" };
   if (head === "report") {
     let id = "";
     try {

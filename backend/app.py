@@ -20,11 +20,20 @@ from backend.config import (
     MAX_UPLOAD_BYTES,
     VALID_STRATEGIES,
     default_database_path,
+    default_quarantine_path,
     load_api_key,
 )
 from backend.research_view import comparison_payload
 from backend.serialize import DISCLAIMER, assert_no_document_text, public_scan_payload
 from backend.store import ScanStore, stored_to_response
+from backend.watch_store import (
+    WatchStore,
+    flagged_to_dict,
+    folder_to_dict,
+    quarantine_to_dict,
+)
+from backend.watcher import WatcherRuntime
+from security_engine.folder_watch.cycle import WatchSettings
 from security_engine.scanner import (
     ScanStrategy,
     ScannerConfig,
@@ -46,6 +55,7 @@ def create_app(
     make_scanner_config: MakeConfig | None = None,
     testing: bool = False,
     research_root: Path | None = None,
+    quarantine_path: Path | None = None,
 ) -> Flask:
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
@@ -57,18 +67,42 @@ def create_app(
     db_path = database_path or default_database_path()
     app.config["DATABASE_PATH"] = str(db_path)
     app.config["SCAN_STORE"] = ScanStore(db_path)
+    app.config["WATCH_STORE"] = WatchStore(db_path)
     app.config["SCAN_PLAIN_TEXT"] = scan_plain_text_fn or scan_plain_text
     app.config["SCAN_DOCUMENT"] = scan_document_fn or scan_document
     app.config["MAKE_SCANNER_CONFIG"] = make_scanner_config or _production_scanner_config
     app.config["RESEARCH_ROOT"] = research_root or Path(__file__).resolve().parents[1]
+    if quarantine_path is not None:
+        q_path = quarantine_path
+    elif testing:
+        q_path = Path(db_path).parent / "quarantine"
+    else:
+        q_path = default_quarantine_path()
+    q_path.mkdir(parents=True, exist_ok=True)
+    app.config["QUARANTINE_PATH"] = str(q_path)
+    watcher = WatcherRuntime(
+        scan_store=app.config["SCAN_STORE"],
+        watch_store=app.config["WATCH_STORE"],
+        quarantine_root=q_path,
+        settings=WatchSettings(
+            allowed_suffixes=ALLOWED_SUFFIXES,
+            max_file_bytes=MAX_UPLOAD_BYTES,
+        ),
+        scan_document_fn=app.config["SCAN_DOCUMENT"],
+        make_scanner_config=app.config["MAKE_SCANNER_CONFIG"],
+        poll_interval=2.0,
+    )
+    app.config["WATCHER"] = watcher
 
     @app.get("/health")
     def health() -> Response:
+        watcher_state = "running" if app.config["WATCHER"].running else "stopped"
         return jsonify(
             {
                 "status": "ok",
                 "service": "agentshield",
                 "bind": BIND_HOST,
+                "watcher": watcher_state,
                 "disclaimer": (
                     "Detection is not guaranteed. This API only orchestrates security_engine."
                 ),
@@ -96,7 +130,7 @@ def create_app(
         if _LOCAL_ORIGIN.fullmatch(origin):
             response.headers["Access-Control-Allow-Origin"] = origin
             response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-API-Key, Authorization"
-            response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, DELETE, PATCH, OPTIONS"
             response.headers["Vary"] = "Origin"
         return response
 
@@ -230,7 +264,109 @@ def create_app(
             return _error("Scan result not found.", "not_found", 404)
         return jsonify(stored_to_response(record)), 200
 
+    @app.get("/watcher/status")
+    def watcher_status() -> tuple[Response, int]:
+        runtime: WatcherRuntime = app.config["WATCHER"]
+        return jsonify(runtime.status()), 200
+
+    @app.get("/watcher/folders")
+    def list_watched_folders() -> tuple[Response, int]:
+        store: WatchStore = app.config["WATCH_STORE"]
+        return jsonify({"folders": [folder_to_dict(item) for item in store.list_folders()]}), 200
+
+    @app.post("/watcher/folders")
+    def add_watched_folder() -> tuple[Response, int]:
+        if not request.is_json:
+            return _error("JSON body with a path field is required.", "invalid_content_type", 400)
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            return _error("JSON object is required.", "invalid_json", 400)
+        raw = body.get("path")
+        if not isinstance(raw, str) or not raw.strip():
+            return _error("Field 'path' must be a non-empty string.", "invalid_path", 400)
+        resolved, err = _validate_watch_folder(raw, Path(app.config["QUARANTINE_PATH"]))
+        if err is not None:
+            return err
+        store: WatchStore = app.config["WATCH_STORE"]
+        record = store.add_folder(str(resolved))
+        return jsonify(folder_to_dict(record)), 200
+
+    @app.delete("/watcher/folders/<folder_id>")
+    def delete_watched_folder(folder_id: str) -> tuple[Response, int]:
+        if not _valid_scan_id(folder_id):
+            return _error("Invalid folder id.", "invalid_id", 400)
+        store: WatchStore = app.config["WATCH_STORE"]
+        if not store.delete_folder(folder_id):
+            return _error("Watched folder not found.", "not_found", 404)
+        return jsonify({"ok": True, "id": folder_id}), 200
+
+    @app.patch("/watcher/folders/<folder_id>")
+    def patch_watched_folder(folder_id: str) -> tuple[Response, int]:
+        if not _valid_scan_id(folder_id):
+            return _error("Invalid folder id.", "invalid_id", 400)
+        if not request.is_json:
+            return _error("JSON body is required.", "invalid_content_type", 400)
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or "enabled" not in body:
+            return _error("Field 'enabled' is required.", "invalid_json", 400)
+        if not isinstance(body.get("enabled"), bool):
+            return _error("Field 'enabled' must be a boolean.", "invalid_json", 400)
+        store: WatchStore = app.config["WATCH_STORE"]
+        record = store.set_enabled(folder_id, body["enabled"])
+        if record is None:
+            return _error("Watched folder not found.", "not_found", 404)
+        return jsonify(folder_to_dict(record)), 200
+
+    @app.get("/watcher/flagged")
+    def list_flagged() -> tuple[Response, int]:
+        store: WatchStore = app.config["WATCH_STORE"]
+        return jsonify({"results": [flagged_to_dict(item) for item in store.list_flagged()]}), 200
+
+    @app.get("/watcher/quarantine")
+    def list_quarantine() -> tuple[Response, int]:
+        store: WatchStore = app.config["WATCH_STORE"]
+        return jsonify({"results": [quarantine_to_dict(item) for item in store.list_quarantine()]}), 200
+
+    @app.post("/watcher/quarantine/<item_id>/restore")
+    def restore_quarantine(item_id: str) -> tuple[Response, int]:
+        if not _valid_scan_id(item_id):
+            return _error("Invalid quarantine id.", "invalid_id", 400)
+        runtime: WatcherRuntime = app.config["WATCHER"]
+        try:
+            payload = runtime.restore(item_id)
+        except FileNotFoundError:
+            return _error("Quarantine item not found.", "not_found", 404)
+        except OSError:
+            return _error("The file could not be restored.", "restore_failed", 500)
+        return jsonify(payload), 200
+
     return app
+
+
+def _validate_watch_folder(raw: str, quarantine_root: Path) -> tuple[Path | None, tuple[Response, int] | None]:
+    candidate = Path(raw.strip())
+    try:
+        resolved = candidate.resolve()
+    except OSError:
+        return None, _error("Folder path could not be resolved.", "invalid_path", 400)
+    if not resolved.is_dir():
+        return None, _error("Path must be an existing folder.", "invalid_path", 400)
+    try:
+        qroot = quarantine_root.resolve()
+    except OSError:
+        qroot = quarantine_root
+    if _path_inside(resolved, qroot) or _path_inside(qroot, resolved):
+        return None, _error("The quarantine folder cannot be watched.", "invalid_path", 400)
+    return resolved, None
+
+
+def _path_inside(inner: Path, outer: Path) -> bool:
+    try:
+        inner.relative_to(outer)
+        return True
+    except ValueError:
+        return False
+
 
 
 def _production_scanner_config(strategy: ScanStrategy) -> ScannerConfig:
@@ -289,7 +425,7 @@ def _parse_list_filters() -> tuple[dict[str, Any] | None, tuple[Response, int] |
         filters = {
             "decision": _one_choice("decision", {"allow", "flag", "block"}),
             "status": _one_choice("status", {"ok", "failed"}),
-            "source_type": _one_choice("source_type", {"text", "file"}),
+            "source_type": _one_choice("source_type", {"text", "file", "watcher"}),
             "strategy": _one_choice("strategy", set(VALID_STRATEGIES)),
             "q": _search_text(),
             "limit": _bounded_int("limit", default=50, lower=1, upper=200),
@@ -380,8 +516,13 @@ def main() -> None:
     except RuntimeError as exc:
         raise SystemExit(str(exc)) from None
     app = create_app()
+    watcher: WatcherRuntime = app.config["WATCHER"]
+    watcher.start()
     port = int(os.environ.get("AGENTSHIELD_PORT", DEFAULT_PORT))
-    app.run(host=BIND_HOST, port=port, debug=False)
+    try:
+        app.run(host=BIND_HOST, port=port, debug=False)
+    finally:
+        watcher.stop()
 
 
 if __name__ == "__main__":

@@ -6,6 +6,8 @@ const BASE_LINKS = [
   { name: "scan", hash: "#/scan", label: "Document scanner" },
   { name: "report", hash: "#/report", label: "Threat report" },
   { name: "history", hash: "#/history", label: "Scan history" },
+  { name: "watched", hash: "#/watched", label: "Watched folders" },
+  { name: "quarantine", hash: "#/quarantine", label: "Quarantine" },
   { name: "research", hash: "#/research", label: "Research comparison" },
   { name: "settings", hash: "#/settings", label: "Settings" },
 ];
