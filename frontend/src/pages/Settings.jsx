@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, validateBaseUrl } from "../domain/api.js";
-import { isDesktopApp } from "../domain/desktop.js";
+import { desktopBridge, isDesktopApp } from "../domain/desktop.js";
+import { openRoute } from "../domain/route.js";
 import { browserSession, describeSession, notifySettingsChanged } from "../domain/session.js";
 import { asText, strategyOptions } from "../domain/view.js";
 import { useAsync } from "../hooks/useAsync.js";
@@ -18,7 +19,29 @@ export function Settings() {
   const [keyDraft, setKeyDraft] = useState("");
   const [formError, setFormError] = useState("");
   const [saved, setSaved] = useState("");
+  const [setupBusy, setSetupBusy] = useState(false);
+  const bridge = desktopBridge();
   const options = strategyOptions(metaState.data);
+
+  async function runSetupAgain() {
+    if (!bridge) return;
+    setSetupBusy(true);
+    setFormError("");
+    setSaved("");
+    try {
+      const result = await bridge.resetSetup({ keepApprovedDirs: true });
+      if (!result?.ok) {
+        setFormError("Setup could not be reset.");
+        return;
+      }
+      setSaved("First-run setup was reset. Your approved folders were kept.");
+      openRoute("#/setup");
+    } catch {
+      setFormError("Setup could not be reset.");
+    } finally {
+      setSetupBusy(false);
+    }
+  }
 
   function onSubmit(event) {
     event.preventDefault();
@@ -116,6 +139,20 @@ export function Settings() {
           ) : null}
         </div>
       </form>
+      {desktop && bridge ? (
+        <section className="panel">
+          <h2>Desktop setup</h2>
+          <p className="muted">
+            The setup wizard runs automatically on first launch. If you completed it earlier, open it again here or start
+            the app with <code>--reset-setup</code> (or set <code>AGENTSHIELD_RESET_SETUP=1</code> for one run).
+          </p>
+          <div className="actions">
+            <button type="button" className="secondary" onClick={runSetupAgain} disabled={setupBusy}>
+              {setupBusy ? "Resetting…" : "Run setup again"}
+            </button>
+          </div>
+        </section>
+      ) : null}
       {metaState.data ? (
         <section className="panel">
           <h2>Server limits</h2>

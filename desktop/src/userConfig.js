@@ -39,3 +39,12 @@ export function saveUserConfig(userData, config) {
   fs.writeFileSync(configPath(userData), JSON.stringify(next, null, 2), "utf8");
   return next;
 }
+
+/** Clear the first-run flag so the setup wizard shows again (folders optional). */
+export function resetUserSetup(userData, { keepApprovedDirs = true } = {}) {
+  const current = loadUserConfig(userData);
+  return saveUserConfig(userData, {
+    setupComplete: false,
+    approvedDirs: keepApprovedDirs ? current.approvedDirs : [],
+  });
+}

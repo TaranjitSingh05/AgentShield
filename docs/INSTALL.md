@@ -58,8 +58,16 @@ The install directory (for example `C:\Users\%USERNAME%\AppData\Local\Programs\A
 
 After setup, open **Connect your AI tools** in the dashboard for one-click configuration. Those steps use absolute paths to the Python runtime shipped with AgentShield.
 
+## Run the setup wizard again
+
+The wizard runs only while `setupComplete` in `config.json` is `false`. If you already finished setup once, the app opens the Overview instead.
+
+- In the app: **Settings → Run setup again** (your approved folders are kept).
+- From a shortcut or terminal: add `--reset-setup` once (alias `--reset-first-run`), or set `AGENTSHIELD_RESET_SETUP=1` for a single launch.
+
 ## Troubleshooting
 
+- **Setup wizard does not appear** — Check `%APPDATA%\AgentShield\config.json`; if `"setupComplete": true`, use **Run setup again** above or delete `config.json` to start fresh (you will need to pick approved folders again).
 - **“API could not start”** — Another program may be using the same port, or antivirus may be blocking the embedded Python process. Restart AgentShield and check `%APPDATA%\AgentShield\logs\`.
 - **Scans always fail** — Confirm the document is in an **approved folder** you chose in setup.
 - **SmartScreen every time** — Expected until the installer is signed; use **More info → Run anyway** or verify the SHA-256 before running.

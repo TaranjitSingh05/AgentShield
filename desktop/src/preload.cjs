@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld("agentShield", {
   getSetupState: () => ipcRenderer.invoke("agentshield:getSetupState"),
   pickApprovedFolder: () => ipcRenderer.invoke("agentshield:pickApprovedFolder"),
   completeSetup: (approvedDirs) => ipcRenderer.invoke("agentshield:completeSetup", { approvedDirs }),
+  resetSetup: (options) => ipcRenderer.invoke("agentshield:resetSetup", options || {}),
   getServiceStatus: () => ipcRenderer.invoke("agentshield:getServiceStatus"),
   refreshMcpStatus: () => ipcRenderer.invoke("agentshield:refreshMcpStatus"),
   probeMcpGuard: () => ipcRenderer.invoke("agentshield:probeMcpGuard"),

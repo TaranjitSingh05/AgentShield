@@ -4,6 +4,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { ensureApiKey } from "./apiKeyStore.js";
+import { chooseStartRoute, shouldResetSetup } from "./cli.js";
 import { launchBackend, stopBackend, pickPort } from "./backendProcess.js";
 import { createDashboardServer } from "./dashboardServer.js";
 import { applyEnvFile, redactLine } from "./envFile.js";
@@ -23,7 +24,7 @@ import {
   markRunning,
   markStopped,
 } from "./serviceState.js";
-import { loadUserConfig } from "./userConfig.js";
+import { loadUserConfig, resetUserSetup } from "./userConfig.js";
 import { browserWindowOptions } from "./windowOptions.js";
 
 const sourceDir = path.dirname(fileURLToPath(import.meta.url));
@@ -88,6 +89,9 @@ async function start() {
     process.env.AGENTSHIELD_API_KEY = ensureApiKey(userData);
   }
   const apiKey = String(process.env.AGENTSHIELD_API_KEY || "").trim();
+  if (shouldResetSetup()) {
+    resetUserSetup(userData, { keepApprovedDirs: true });
+  }
   const userConfig = loadUserConfig(userData);
   const dashDir = dashboardDirectory({
     isPackaged,
@@ -178,7 +182,7 @@ async function start() {
   mainWindow.once("ready-to-show", () => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show();
   });
-  const startRoute = userConfig.setupComplete ? "#/" : "#/setup";
+  const startRoute = chooseStartRoute(userConfig);
   await mainWindow.loadURL(`${address.url.replace(/\/$/, "")}/${startRoute}`);
 }
 

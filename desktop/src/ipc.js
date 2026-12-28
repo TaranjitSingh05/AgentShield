@@ -10,7 +10,7 @@ import {
   cursorMcpConfigPath,
   mergeToolConfig,
 } from "./toolConfigs.js";
-import { loadUserConfig, saveUserConfig } from "./userConfig.js";
+import { loadUserConfig, resetUserSetup, saveUserConfig } from "./userConfig.js";
 
 export function registerDesktopIpc(ctx) {
   ipcMain.handle("agentshield:getSetupState", () => {
@@ -28,6 +28,17 @@ export function registerDesktopIpc(ctx) {
     });
     if (result.canceled || !result.filePaths?.length) return { canceled: true, path: "" };
     return { canceled: false, path: path.resolve(result.filePaths[0]) };
+  });
+
+  ipcMain.handle("agentshield:resetSetup", async (_event, payload) => {
+    const keepApprovedDirs = payload?.keepApprovedDirs !== false;
+    const saved = resetUserSetup(ctx.userData, { keepApprovedDirs });
+    await ctx.refreshMcpStatus(saved);
+    return {
+      ok: true,
+      setupComplete: saved.setupComplete,
+      approvedDirs: saved.approvedDirs,
+    };
   });
 
   ipcMain.handle("agentshield:completeSetup", async (_event, payload) => {
