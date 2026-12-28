@@ -1,119 +1,143 @@
 # AgentShield
 
-AgentShield scans documents for **prompt injection** and related manipulation attempts **before** an AI agent’s model reads them. Detection combines rule-based checks, machine learning, and hybrid approaches. A Flask API, protected reader, demo agent, React dashboard, and Electron desktop shell sit on top of this core. Detection is not guaranteed.
+AgentShield is a **local** Windows app that **scans** pasted text and supported documents **before** AI assistants read them. It combines rule checks and machine learning and returns **allow**, **flag**, or **block**.
 
-## Repository layout
+It **reduces risk** from known injection patterns and many malicious phrasings. It **complements**—it does not replace—tool restrictions and human review.
 
-| Path | Purpose |
-|------|---------|
-| `security_engine/` | Pure Python detection logic (rules, ML, hybrid). **No** Flask or React dependencies. |
-| `backend/` | Flask REST API that orchestrates scanning and serves the app. |
-| `agent/` | Protected file reader and demo AI agent that only receives scan-approved content. |
-| `frontend/` | React dashboard for scans, results, and configuration. |
-| `desktop/` | Electron shell. It serves the dashboard, starts the local API, and stops that API when the app quits. |
-| `research/` | Experiments and benchmarks comparing detectors. |
-| `mcp_server/` | Stdio MCP guard in front of scanned file access (for Cursor, Claude Desktop, etc.). |
-| `tests/` | Automated tests for engine, API, and integrations. |
+> Detection is **not guaranteed**. Prompt injection is adversarial. Failed or unclear scans must **not** be treated as safe. AgentShield protects only documents read through its tools; disable or restrict other file, shell, and browser tools in the agent host.
 
-## Prerequisites
+## What it can do
 
-- **Python 3.10+** (recommended for development)
-- **Node.js 18+** (later, for `frontend/` and `desktop/`)
-- Git (optional but recommended)
+- Scan **`.txt` / `.text`**, **`.pdf`**, **`.docx`**, and pasted text on your PC (default file size cap **25 MB**, pasted text cap **500,000** characters).
+- Use a **fail-closed** posture: if extraction or scanning fails, times out, or is unclear, content is **not** treated as safe or forwarded as approved input.
+- Show **allow / flag / block** with rule explanations when a pattern matches.
+- Restrict MCP reads to **folders you approve** (no symlink/junction follow, no `..` traversal).
+- Connect **Cursor** or **Claude Desktop** from the desktop app (one-click MCP config).
+- Run **offline** after install. Scanning does not upload documents to AgentShield servers (there are none).
 
-## Python environment (Windows)
+Default live detection is **rules + calibrated TF-IDF SVM** (weighted hybrid). DistilBERT, when present, is for research comparison, not the default API path.
 
-From the project root:
+## What it cannot do
+
+| Limitation | Detail |
+|------------|--------|
+| **Not omniscient** | Novel, paraphrased, multilingual, or multimodal attacks can pass even when rules and models run successfully. |
+| **Not a host sandbox** | Files read via shell, native file tools, browser, or other MCP tools **bypass** AgentShield unless those tools are disabled or restricted in the host. |
+| **Not all file types** | Other formats are out of scope unless you convert them first. |
+| **Not unbounded size** | Oversize or malformed inputs are refused or fail closed rather than silently passed through. |
+| **Not offline anomaly detection** | Behaviour after a successful **allow** (tool misuse, network calls) is outside the scanner. |
+| **Not the same as human review** | **Flag** decisions expect human judgment; treating flag as allow removes much of the safety benefit. |
+| **Unsigned Windows build** | The shipped installer is not code-signed; SmartScreen may warn. |
+
+On an internal 60-row held-out set (December 2026), the hybrid configuration **detected 90% of labelled attacks** with **three paraphrase misses**, and flagged many benign educational lines. That set is small and author-curated—not real-world enterprise performance. Full caveats: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+
+## Install (Windows 10/11, 64-bit)
+
+1. Download **`AgentShield-0.1.0-setup.exe`** from [Releases](https://github.com/TaranjitSingh05/AgentShield/releases).
+2. Optional: check the published **SHA-256** (`.sha256` file on the same release).
+3. Run the installer. You can change the folder (default is under your user profile).
+4. If **Windows SmartScreen** appears: **More info → Run anyway**. The build is unsigned.
+5. Open **AgentShield** from the Start menu.
+
+You need about **2 GB** free for a full install. An internet connection is **not** required for daily use after installation.
+
+Step-by-step, uninstall, and log locations: [docs/INSTALL.md](docs/INSTALL.md).
+
+## Quick start
+
+1. On first launch, finish the **setup wizard** and pick the folders AI tools may read through AgentShield. The app creates a local API key in your private app data; you do not paste secrets into the installer.
+2. Open **Document scanner**. Paste text or upload a supported file.
+3. Read the decision:
+   - **Allow** — the scanner did not treat the content as an injection. This is **not** a guarantee.
+   - **Flag** — review it yourself before any agent uses the file.
+   - **Block** / **Failed** — do not send that content to a model.
+4. Optional: **Connect your AI tools** (see below).
+5. Try the built-in samples (harmless vs injection) from the scanner or the Connect self-test.
+
+Settings and logs live under `%APPDATA%\AgentShield\` (not in the install folder). Details: [PRIVACY.md](PRIVACY.md).
+
+## Connecting AI tools
+
+Open **Connect your AI tools** in the desktop app (this page does nothing useful in a browser-only dashboard).
+
+1. Click **Set up Cursor** or **Set up Claude Desktop**.
+2. Review the generated MCP snippet (paths point at the Python runtime shipped with AgentShield).
+3. Create or update the config file. Existing files are backed up first.
+4. In the host, **disable or restrict** native file, shell, and browser tools, or the model can skip AgentShield entirely.
+5. Restart Cursor or Claude Desktop, then run **MCP guard probe** in AgentShield.
+
+Manual JSON (development from source) is in the [MCP section](#mcp-guard-from-source) below.
+
+## Screenshots
+
+Dashboard **Overview** (counts come from the local API; the UI does not decide safety):
+
+![Overview](report/screenshots/01_overview.png)
+
+Scanner result on a blocked injection sample:
+
+![Blocked scan](report/screenshots/03_scanner_attack_result.png)
+
+Threat report with rule and ML reasons (document text is shown from the current session only):
+
+![Threat report](report/screenshots/04_threat_report.png)
+
+## FAQ
+
+**Does AgentShield guarantee that prompt injection is stopped?**  
+No. Do not say or assume that. It **reduces risk**. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+
+**Are my documents uploaded?**  
+No. Scanning runs on your machine. See [PRIVACY.md](PRIVACY.md).
+
+**Which files can it read?**  
+`.txt`, `.text`, `.pdf`, `.docx`, plus pasted text. Default maximum file size is 25 MB.
+
+**Why did a harmless sentence get flagged?**  
+Hybrids trade misses for false alarms. Educational text that talks about injections or “ignore previous instructions” often **flags**. Review flags; do not auto-allow them.
+
+**Why did an attack get through?**  
+Paraphrased instruction overrides and role-play lines are a known gap. Three such lines were **allowed** on the internal held-out set.
+
+**macOS or Linux?**  
+There is no packaged installer yet. Developers can run the Python API and dashboard from source (below). MCP still requires you to lock down other host tools.
+
+**SmartScreen every time?**  
+Expected until the installer is signed. Verify the SHA-256, then **More info → Run anyway**.
+
+**Where do I report a security issue?**  
+[SECURITY.md](SECURITY.md)—not a public GitHub issue.
+
+## Privacy, security, and changelog
+
+- [PRIVACY.md](PRIVACY.md) — what is scanned locally, logged, and never stored
+- [SECURITY.md](SECURITY.md) — how to report vulnerabilities
+- [CHANGELOG.md](CHANGELOG.md)
+- [docs/LIMITATIONS.md](docs/LIMITATIONS.md) — honest positioning and evaluation gaps
+- [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md) — dataset and model licences
+- [CONTRIBUTING.md](CONTRIBUTING.md)
+
+---
+
+## Build from source (developers)
+
+Prerequisites: **Python 3.10+**, **Node.js 18+**.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
-```
-
-If script execution is blocked:
-
-```powershell
-Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
-```
-
-Deactivate when finished:
-
-```powershell
-deactivate
-```
-
-## How to run
-
-From the project root in PowerShell:
-
-```powershell
 .\scripts\dev.ps1
 ```
 
-The script activates `.venv`, installs dashboard dependencies when `frontend/node_modules` is missing, and starts the API (`python -m backend`) and the dashboard (`npm run dev`) as background processes. It reads the API bind address from `backend/config.py` (and `AGENTSHIELD_PORT` when that variable is set) and the dashboard port from `frontend/vite.config.js`. It waits until `/health` responds, then prints the API and dashboard addresses.
+Leave the dashboard API base URL empty. The Vite proxy attaches the API key from the environment.
 
-Leave the dashboard API base URL empty. The Vite dev server proxies API requests and attaches the API key on the server from the environment. The key is not stored in frontend code or in a `VITE_` variable.
+Desktop from `desktop/`: `npm install` then `npm run dev`. Packaging the Windows installer: [desktop/README.md](desktop/README.md).
 
-Stop both processes:
+Tests: `pytest` from the repo root; `npm test` in `frontend/` and `desktop/`.
 
-```powershell
-.\scripts\dev.ps1 -Stop
-```
-
-If the dashboard says "The API could not be reached", the API or the dev server is not running. Run `.\scripts\dev.ps1` again and open the dashboard address it prints.
-
-### Desktop app
-
-From `desktop/`, `npm run dev` builds the dashboard and opens the Electron window. The window keeps context isolation on and Node integration off. The main process starts `python -m backend` and stops it when the app quits. Leave the dashboard API base URL empty: the shell forwards API calls and attaches the API key from the environment.
-
-Packaging the Windows app, including Python and the model files, is described in `desktop/README.md`.
-
-### Other platforms
-
-**macOS / Linux:**
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-```
-
-## Development status
-
-- [x] Folder structure and tooling baseline
-- [x] Security engine (rules, ML, hybrid)
-- [x] Flask API
-- [x] Protected reader and demo agent
-- [x] React dashboard
-- [x] Electron desktop app
-- [x] Research benchmarks
-
-## MCP guard server
-
-The MCP guard exposes a small **stdio** MCP server that sits between an AI host and your documents. Hosts call `secure_read_document` for files under configured folders; bytes are scanned with the same AgentShield engine as the REST API. Only scan-**allowed** text is returned, prefixed as untrusted data. `scan_text` runs the engine on pasted text and never echoes the input. `list_approved_documents` lists names and sizes only.
-
-**What it does**
-
-- Restricts reads to explicit on-disk folder roots (no symlink or junction follow, no `..` traversal).
-- Enforces file size limits, bounded tool output size, and structural checks (for example binary `.txt`, DOCX zip metadata, PDF page count) before scanning.
-- Logs tool decisions to a local audit file (not document bodies).
-- Limits concurrent scans so parallel agent sessions do not exhaust threads.
-
-**What it does not do**
-
-- It is **not** a guarantee that all prompt injection will be caught.
-- It does **not** protect files the agent reads through other tools (native file read, shell, browser, etc.).
-- It does **not** write scan rows into the Flask/SQLite dashboard history (that path is API-only today).
-- It does **not** sandbox the host process; misconfigured approved folders still expose everything under those trees.
-
-**Warning:** AgentShield protects only documents read through its tools. The agent's own file-reading, browser, and shell tools must be **disabled or restricted** in the host, or the model can bypass the guard entirely.
-
-### Start the server (PowerShell)
-
-From the project root, with the virtual environment activated and approved folders set:
+### MCP guard from source
 
 ```powershell
 $env:AGENTSHIELD_APPROVED_DIRS = "<PATH_TO_APPROVED_FOLDER>"
@@ -121,18 +145,7 @@ $env:AGENTSHIELD_MCP_AUDIT_LOG = "<PATH_TO_AUDIT_LOG_FILE>"
 python -m mcp_server
 ```
 
-Optional tuning uses the environment variable **names** below (set values as needed; do not commit secrets):
-
-- `AGENTSHIELD_APPROVED_DIRS`
-- `AGENTSHIELD_MAX_FILE_BYTES`
-- `AGENTSHIELD_SCAN_TIMEOUT`
-- `AGENTSHIELD_FLAG_REQUIRES_APPROVAL`
-- `AGENTSHIELD_MCP_AUDIT_LOG`
-- `AGENTSHIELD_MCP_MAX_TOOL_RESULT_CHARS`
-- `AGENTSHIELD_MCP_MAX_CONCURRENT_SCANS`
-- `AGENTSHIELD_MCP_MAX_LIST_FILES`
-
-### Cursor (`.cursor/mcp.json`)
+Cursor example (`%USERPROFILE%\.cursor\mcp.json`):
 
 ```json
 {
@@ -150,26 +163,16 @@ Optional tuning uses the environment variable **names** below (set values as nee
 }
 ```
 
-### Claude Desktop (`claude_desktop_config.json`)
+## Repository layout
 
-```json
-{
-  "mcpServers": {
-    "agentshield": {
-      "command": "<PYTHON_EXE>",
-      "args": ["-m", "mcp_server"],
-      "cwd": "<PROJECT_ROOT>",
-      "env": {
-        "AGENTSHIELD_APPROVED_DIRS": "<PATH_TO_APPROVED_FOLDER>",
-        "AGENTSHIELD_MCP_AUDIT_LOG": "<PATH_TO_AUDIT_LOG_FILE>"
-      }
-    }
-  }
-}
-```
-
-Replace `<PYTHON_EXE>`, `<PROJECT_ROOT>`, `<PATH_TO_APPROVED_FOLDER>`, and `<PATH_TO_AUDIT_LOG_FILE>` with your paths. Restrict or remove other MCP/file tools in the host if you rely on this guard.
-
-## Safety posture
-
-AgentShield aims to **reduce risk**, not eliminate it. No detector can guarantee that all prompt injections will be caught. Failed or errored scans must **not** pass document content to the model—see `.cursor/rules/` for project conventions.
+| Path | Purpose |
+|------|---------|
+| `security_engine/` | Detection only (rules, ML, hybrid). No Flask or React. |
+| `backend/` | Local Flask API |
+| `agent/` | Protected reader and demo agent |
+| `frontend/` | React dashboard |
+| `desktop/` | Electron shell |
+| `mcp_server/` | Stdio MCP guard |
+| `research/` | Benchmarks (not the live API) |
+| `site/` | Static landing page |
+| `tests/` | Automated tests |

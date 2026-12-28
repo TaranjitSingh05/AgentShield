@@ -1,0 +1,49 @@
+name: Detection gap
+description: A prompt or document was allowed that you believe should have been flagged or blocked.
+title: "[detection] "
+labels: ["detection-gap"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        AgentShield **reduces risk**; it does not guarantee detection. Share a **synthetic** example you created. Do not attach real private documents.
+  - type: dropdown
+    id: decision
+    attributes:
+      label: Decision you saw
+      options:
+        - allow (you expected flag or block)
+        - flag (you expected block)
+        - block (you expected allow — false positive)
+        - failed / error
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Attack or content type (best guess)
+      options:
+        - instruction_override
+        - system_prompt_extraction
+        - role_manipulation
+        - safety_bypass
+        - data_exfiltration
+        - hidden_instructions
+        - benign / false positive
+        - other / unsure
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Sample text (synthetic)
+      description: Shortest example that reproduces the decision. English only is expected in 0.1.0.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: 0.1.0
+    validations:
+      required: true

@@ -1,0 +1,61 @@
+name: Bug report
+description: Something in the app, API, or installer does not work as documented.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Detection misses on paraphrased attacks are often **limitations**, not product bugs. Read [LIMITATIONS.md](https://github.com/TaranjitSingh05/AgentShield/blob/main/docs/LIMITATIONS.md). Security issues go to [SECURITY.md](https://github.com/TaranjitSingh05/AgentShield/blob/main/SECURITY.md), not here.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Desktop app / installer
+        - Dashboard
+        - Local API
+        - MCP guard / Connect your AI tools
+        - Folder watch
+        - Docs / website
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: 0.1.0 or installer filename
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: 1. … 2. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (redact secrets)
+      description: Paste snippets from %APPDATA%\AgentShield\logs\. Never paste API keys, .env, or document contents you cannot share.

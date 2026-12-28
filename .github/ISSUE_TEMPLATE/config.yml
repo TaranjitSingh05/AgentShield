@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/TaranjitSingh05/AgentShield/security/advisories/new
+    about: Private security reports only. Do not file public issues for vulnerabilities.
+  - name: Limitations and evaluation
+    url: https://github.com/TaranjitSingh05/AgentShield/blob/main/docs/LIMITATIONS.md
+    about: Detection is not guaranteed; read this before filing a “it missed an attack” report.
