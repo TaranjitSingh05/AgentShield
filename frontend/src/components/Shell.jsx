@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../domain/api.js";
 import { desktopBridge, isDesktopApp } from "../domain/desktop.js";
 import { homeStatus } from "../domain/explain.js";
+import { AttentionPanel } from "./AttentionPanel.jsx";
 import { HelpPanel } from "./HelpPanel.jsx";
 import { Icon } from "./Icon.jsx";
 
@@ -22,7 +23,10 @@ const MORE = [{ name: "advanced", hash: "#/advanced", label: "Advanced", icon: "
 
 export function Shell({ route, children }) {
   const [helpOpen, setHelpOpen] = useState(false);
+  const [attentionOpen, setAttentionOpen] = useState(false);
   const [status, setStatus] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState(null);
   const extra = isDesktopApp() ? DESKTOP : [];
 
   useEffect(() => {
@@ -30,10 +34,11 @@ export function Shell({ route, children }) {
     const bridge = desktopBridge();
     async function refresh() {
       try {
-        const [health, watcher, services] = await Promise.all([
+        const [health, watcher, services, attention] = await Promise.all([
           api.health(),
           api.watcherStatus().catch(() => null),
           bridge ? bridge.getServiceStatus().catch(() => null) : Promise.resolve(null),
+          api.attention().catch(() => null),
         ]);
         if (!active) return;
         setStatus(
@@ -42,6 +47,7 @@ export function Shell({ route, children }) {
             healthError: null,
             services,
             watcher,
+            items: attention ? attention.items : undefined,
             flaggedCount: watcher?.flagged_count,
             quarantineCount: watcher?.quarantine_count,
           }),
@@ -54,8 +60,7 @@ export function Shell({ route, children }) {
             healthError: error,
             services: null,
             watcher: null,
-            flaggedCount: 0,
-            quarantineCount: 0,
+            items: [],
           }),
         );
       }
@@ -66,7 +71,43 @@ export function Shell({ route, children }) {
       active = false;
       window.clearInterval(timer);
     };
-  }, [route.name]);
+  }, [route.name, busy]);
+
+  async function reviewItem(kind, id, action) {
+    setBusy(true);
+    setActionError(null);
+    try {
+      const payload = await api.reviewAttention(kind, id, action);
+      applyAttention(payload);
+    } catch (error) {
+      setActionError(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reviewAll() {
+    setBusy(true);
+    setActionError(null);
+    try {
+      const payload = await api.reviewAllAttention("reviewed");
+      applyAttention(payload);
+    } catch (error) {
+      setActionError(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function applyAttention(payload) {
+    setStatus((current) => {
+      if (current && current.key === "stopped") return current;
+      return homeStatus({
+        health: { status: "ok" },
+        items: payload.items,
+      });
+    });
+  }
 
   return (
     <div className="shell">
@@ -97,19 +138,19 @@ export function Shell({ route, children }) {
         ))}
         <div className="nav-foot">
           {status ? (
-            <p className={`nav-status nav-status-${status.key}`}>
+            <button
+              type="button"
+              className={`nav-status nav-status-${status.key}`}
+              onClick={() => setAttentionOpen(true)}
+              aria-haspopup="dialog"
+              aria-expanded={attentionOpen}
+            >
               <span className="nav-status-dot" aria-hidden="true" />
               <span>
                 <strong>{status.title}</strong>
-                <small>
-                  {status.key === "protected"
-                    ? "Checkpoint is on"
-                    : status.key === "stopped"
-                      ? "Service is not running"
-                      : "A person should look"}
-                </small>
+                <small>{status.caption}</small>
               </span>
-            </p>
+            </button>
           ) : (
             <p className="nav-status">
               <span className="nav-status-dot" aria-hidden="true" />
@@ -134,6 +175,15 @@ export function Shell({ route, children }) {
         </div>
       </main>
       <HelpPanel open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <AttentionPanel
+        open={attentionOpen}
+        status={status}
+        busy={busy}
+        error={actionError}
+        onClose={() => setAttentionOpen(false)}
+        onReview={reviewItem}
+        onReviewAll={reviewAll}
+      />
     </div>
   );
 }

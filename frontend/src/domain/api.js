@@ -115,6 +115,11 @@ export function createClient({ session = browserSession, fetchImpl = globalThis.
     listQuarantine: async () => omitSensitive(await request("/watcher/quarantine")),
     restoreQuarantine: async (id) =>
       omitSensitive(await request(`/watcher/quarantine/${encodeURIComponent(id)}/restore`, { method: "POST" })),
+    attention: async () => omitSensitive(await request("/attention")),
+    reviewAttention: async (kind, id, action = "reviewed") =>
+      omitSensitive(await request("/attention/review", { method: "POST", json: { kind, id, action } })),
+    reviewAllAttention: async (action = "reviewed") =>
+      omitSensitive(await request("/attention/review-all", { method: "POST", json: { action } })),
   };
 }
 

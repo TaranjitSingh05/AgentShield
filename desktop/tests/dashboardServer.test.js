@@ -53,6 +53,8 @@ test("api path allowlist matches the dashboard routes", () => {
   assert.equal(isApiPath("/results/abc"), true);
   assert.equal(isApiPath("/research/comparison"), true);
   assert.equal(isApiPath("/watcher/folders"), true);
+  assert.equal(isApiPath("/attention"), true);
+  assert.equal(isApiPath("/attention/review-all"), true);
   assert.equal(isApiPath("/settings"), false);
   assert.equal(isApiPath("/healthier"), false);
 });

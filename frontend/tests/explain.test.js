@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   activityDetail,
   activityLine,
+  attentionCaption,
   decisionHeading,
   glossary,
   highlightSegments,
@@ -58,12 +59,85 @@ test("failed checks are treated as not safe to send", () => {
 });
 
 test("home status prefers not-running, then attention, then protected", () => {
+  const stopped = homeStatus({ healthError: new Error("down"), items: [] });
+  assert.equal(stopped.key, "stopped");
+  assert.equal(stopped.title, "Needs attention");
+  assert.equal(stopped.caption, "Scan service is not running");
   assert.equal(
-    homeStatus({ healthError: new Error("down"), flaggedCount: 0, quarantineCount: 0 }).key,
+    homeStatus({
+      health: { status: "ok" },
+      services: { backend: { status: "stopped" } },
+      items: [],
+    }).key,
     "stopped",
   );
-  assert.equal(homeStatus({ health: { status: "ok" }, quarantineCount: 2 }).key, "attention");
-  assert.equal(homeStatus({ health: { status: "ok" }, flaggedCount: 0, quarantineCount: 0 }).key, "protected");
+  assert.equal(homeStatus({ health: { status: "ok" }, items: [] }).key, "protected");
+});
+
+test("home status is attention for unreviewed flagged scans", () => {
+  const status = homeStatus({
+    health: { status: "ok" },
+    items: [{ kind: "flagged", reason: "notes.txt needs a look", reviewable: true }],
+  });
+  assert.equal(status.key, "attention");
+  assert.equal(status.caption, "1 flagged scan to review");
+});
+
+test("home status is attention for unreviewed blocked scans", () => {
+  const status = homeStatus({
+    health: { status: "ok" },
+    items: [
+      { kind: "blocked", reason: "invoice.pdf was blocked", reviewable: true },
+      { kind: "blocked", reason: "memo.docx was blocked", reviewable: true },
+    ],
+  });
+  assert.equal(status.key, "attention");
+  assert.equal(status.caption, "2 blocked scans to review");
+});
+
+test("home status is attention for held files and failed checks", () => {
+  assert.equal(
+    homeStatus({
+      health: { status: "ok" },
+      items: [{ kind: "quarantine", reason: "held", reviewable: true }],
+    }).caption,
+    "1 file held to review",
+  );
+  assert.equal(
+    homeStatus({
+      health: { status: "ok" },
+      items: [{ kind: "failed", reason: "did not finish", reviewable: true }],
+    }).caption,
+    "1 failed scan to review",
+  );
+});
+
+test("home status is attention when the last folder check failed", () => {
+  const status = homeStatus({
+    health: { status: "ok" },
+    watcher: { last_error: "tick_failed", running: true },
+    items: [],
+  });
+  assert.equal(status.key, "attention");
+  assert.equal(status.caption, "Last folder check failed");
+});
+
+test("home status returns to protected when nothing is unreviewed", () => {
+  const status = homeStatus({
+    health: { status: "ok" },
+    services: { backend: { status: "running" } },
+    items: [],
+  });
+  assert.equal(status.key, "protected");
+  assert.equal(status.title, "Protected");
+  assert.equal(status.caption, "Checkpoint is on");
+});
+
+test("attention caption names the count", () => {
+  assert.equal(
+    attentionCaption([{ kind: "flagged" }, { kind: "flagged" }]),
+    "2 flagged scans to review",
+  );
 });
 
 test("copy summary and html report stay plain and escape markup", () => {

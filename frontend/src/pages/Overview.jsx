@@ -34,7 +34,8 @@ export function Overview() {
   const statsState = useAsync(() => api.stats().then(normalizeStats), [version, reload]);
   const recent = useAsync(hydrateHome, [version, reload]);
   const watcher = useAsync(() => api.watcherStatus(), [version, reload]);
-  const disclaimer = statsState.data?.disclaimer || health.data?.disclaimer || "";
+  const attention = useAsync(() => api.attention(), [version, reload]);
+  const disclaimer = statsState.data?.disclaimer || health.data?.disclaimer || attention.data?.disclaimer || "";
 
   useEffect(() => {
     if (!bridge) return undefined;
@@ -57,27 +58,25 @@ export function Overview() {
     healthError: health.error,
     services,
     watcher: watcher.data,
+    items: attention.data ? attention.data.items : undefined,
     flaggedCount: watcher.data?.flagged_count,
     quarantineCount: watcher.data?.quarantine_count,
   });
 
-  const actions = actionItems({ watcher: watcher.data, services, bridge });
+  const actions = actionItems({ services, bridge, items: status.items });
   const stats = statsState.data;
-  const held = Number(watcher.data?.quarantine_count) || 0;
-  const flagged = Number(watcher.data?.flagged_count) || 0;
-  const keyNumber = status.key === "attention" ? held || flagged : stats ? stats.scans : 0;
+  const pending = Array.isArray(status.items) ? status.items.length : 0;
+  const keyNumber = status.key === "attention" || status.key === "stopped" ? pending : stats ? stats.scans : 0;
   const keyLabel =
-    status.key === "attention"
-      ? held
-        ? held === 1
-          ? "file held"
-          : "files held"
-        : flagged === 1
-          ? "file needs a look"
-          : "files need a look"
-      : stats && stats.scans === 1
-        ? "document checked"
-        : "documents checked";
+    status.key === "stopped"
+      ? "service problem"
+      : status.key === "attention"
+        ? pending === 1
+          ? "item to review"
+          : "items to review"
+        : stats && stats.scans === 1
+          ? "document checked"
+          : "documents checked";
 
   async function runText(event) {
     event.preventDefault();
@@ -298,21 +297,22 @@ async function filePreview(file) {
   return "";
 }
 
-function actionItems({ watcher, services, bridge }) {
-  const items = [];
-  const held = Number(watcher && watcher.quarantine_count) || 0;
-  const flagged = Number(watcher && watcher.flagged_count) || 0;
-  if (flagged > 0) {
-    items.push({
+function actionItems({ services, bridge, items }) {
+  const extra = [];
+  const list = Array.isArray(items) ? items : [];
+  const flagged = list.filter((item) => item.kind === "flagged").length;
+  const held = list.filter((item) => item.kind === "quarantine").length;
+  if (flagged > 0 && held > 0) {
+    extra.push({
       href: "#/watched",
       label: flagged === 1 ? "Also: 1 file still needs a look" : `Also: ${flagged} files still need a look`,
     });
   }
-  if (held === 0 && flagged === 0 && bridge && services && !services.mcp?.lastConnectedAt) {
-    items.push({
+  if (list.length === 0 && bridge && services && !services.mcp?.lastConnectedAt) {
+    extra.push({
       href: "#/connect",
       label: "Connect Cursor or Claude Desktop",
     });
   }
-  return items.slice(0, 2);
+  return extra.slice(0, 2);
 }

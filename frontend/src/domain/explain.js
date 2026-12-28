@@ -178,7 +178,32 @@ export function highlightSegments(preview, quotes) {
   return splitHighlights(text, needles);
 }
 
-export function homeStatus({ health, healthError, services, watcher, flaggedCount, quarantineCount }) {
+export function attentionCaption(items) {
+  const list = Array.isArray(items) ? items : [];
+  const watcherError = list.some((item) => item && item.kind === "watcher_error");
+  const flagged = list.filter((item) => item && item.kind === "flagged").length;
+  const blocked = list.filter((item) => item && item.kind === "blocked").length;
+  const failed = list.filter((item) => item && item.kind === "failed").length;
+  const held = list.filter((item) => item && item.kind === "quarantine").length;
+  const other = list.length - (watcherError ? 1 : 0);
+  if (list.length === 0) return "Checkpoint is on";
+  if (other === 0 && watcherError) return "Last folder check failed";
+  if (flagged && !blocked && !failed && !held && !watcherError) {
+    return flagged === 1 ? "1 flagged scan to review" : `${flagged} flagged scans to review`;
+  }
+  if (held && !flagged && !blocked && !failed) {
+    return held === 1 ? "1 file held to review" : `${held} files held to review`;
+  }
+  if (blocked && !flagged && !failed && !held) {
+    return blocked === 1 ? "1 blocked scan to review" : `${blocked} blocked scans to review`;
+  }
+  if (failed && !flagged && !blocked && !held) {
+    return failed === 1 ? "1 failed scan to review" : `${failed} failed scans to review`;
+  }
+  return list.length === 1 ? "1 item to review" : `${list.length} items to review`;
+}
+
+export function homeStatus({ health, healthError, services, watcher, items, flaggedCount, quarantineCount }) {
   const backend = services && services.backend;
   const backendDown =
     Boolean(backend) && !["running", "ready"].includes(normalize(backend.status));
@@ -187,48 +212,87 @@ export function homeStatus({ health, healthError, services, watcher, flaggedCoun
     const detail = asText(backend && backend.detail);
     return {
       key: "stopped",
-      title: "Not running",
+      title: "Needs attention",
+      caption: "Scan service is not running",
       reason: detail
         ? `AgentShield is not running. ${detail}`
         : "AgentShield is not running. Start the desktop app, then click Try again.",
       actionLabel: "Try again",
       actionKind: "retry",
+      items: [],
     };
   }
-  const flagged = Number(flaggedCount) || 0;
-  const held = Number(quarantineCount) || 0;
-  if (held > 0) {
+  const list = normalizeAttentionItems({ items, flaggedCount, quarantineCount, watcher });
+  if (list.length > 0) {
+    const first = list[0];
     return {
       key: "attention",
       title: "Needs attention",
-      reason:
-        held === 1
-          ? "One file is being held so an assistant cannot read it."
-          : `${held} files are being held so an assistant cannot read them.`,
-      actionLabel: "Open quarantine",
-      actionHref: "#/quarantine",
-    };
-  }
-  if (flagged > 0) {
-    return {
-      key: "attention",
-      title: "Needs attention",
-      reason:
-        flagged === 1
-          ? "One file needs a look before you let an assistant use it."
-          : `${flagged} files need a look before you let an assistant use them.`,
-      actionLabel: "Review files",
-      actionHref: "#/watched",
+      caption: attentionCaption(list),
+      reason: first.reason || attentionCaption(list),
+      actionLabel: first.action_label || "Review items",
+      actionHref: first.href || "#/history",
+      items: list,
     };
   }
   const watching = watcher && watcher.running ? "Folder watching is on. " : "";
   return {
     key: "protected",
     title: "Protected",
+    caption: "Checkpoint is on",
     reason: `${watching}AgentShield is checking documents before they reach your assistant. Detection is not guaranteed.`,
     actionLabel: "Check a file",
     actionHref: "#/scan",
+    items: [],
   };
+}
+
+function normalizeAttentionItems({ items, flaggedCount, quarantineCount, watcher }) {
+  if (Array.isArray(items)) {
+    const list = [...items];
+    if (watcher && watcher.last_error && !list.some((item) => item && item.kind === "watcher_error")) {
+      list.unshift({
+        kind: "watcher_error",
+        reason: "The last folder check did not finish. AgentShield will try again.",
+        href: "#/watched",
+        action_label: "Open watched folders",
+        reviewable: false,
+      });
+    }
+    return list;
+  }
+  const held = Number(quarantineCount) || 0;
+  const flagged = Number(flaggedCount) || 0;
+  const legacy = [];
+  if (watcher && watcher.last_error) {
+    legacy.push({
+      kind: "watcher_error",
+      reason: "The last folder check did not finish. AgentShield will try again.",
+      href: "#/watched",
+      reviewable: false,
+    });
+  }
+  if (held > 0) {
+    legacy.push({
+      kind: "quarantine",
+      reason:
+        held === 1
+          ? "One file is being held so an assistant cannot read it."
+          : `${held} files are being held so an assistant cannot read them.`,
+      href: "#/quarantine",
+    });
+  }
+  if (flagged > 0) {
+    legacy.push({
+      kind: "flagged",
+      reason:
+        flagged === 1
+          ? "One file needs a look before you let an assistant use it."
+          : `${flagged} files need a look before you let an assistant use them.`,
+      href: "#/watched",
+    });
+  }
+  return legacy;
 }
 
 export function jargonLabel(term) {

@@ -11,6 +11,7 @@ from flask import Flask, Response, jsonify, request
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 
+from backend.attention import attention_snapshot, review_targets_for_item, reviewable_targets
 from backend.config import (
     ALLOWED_SUFFIXES,
     API_KEY_ENV,
@@ -24,6 +25,7 @@ from backend.config import (
     load_api_key,
 )
 from backend.research_view import comparison_payload
+from backend.reviews import VALID_ACTIONS, VALID_KINDS, ReviewStore
 from backend.serialize import DISCLAIMER, assert_no_document_text, public_scan_payload
 from backend.store import ScanStore, stored_to_response
 from backend.watch_store import (
@@ -68,6 +70,7 @@ def create_app(
     app.config["DATABASE_PATH"] = str(db_path)
     app.config["SCAN_STORE"] = ScanStore(db_path)
     app.config["WATCH_STORE"] = WatchStore(db_path)
+    app.config["REVIEW_STORE"] = ReviewStore(db_path)
     app.config["SCAN_PLAIN_TEXT"] = scan_plain_text_fn or scan_plain_text
     app.config["SCAN_DOCUMENT"] = scan_document_fn or scan_document
     app.config["MAKE_SCANNER_CONFIG"] = make_scanner_config or _production_scanner_config
@@ -340,7 +343,74 @@ def create_app(
             return _error("The file could not be restored.", "restore_failed", 500)
         return jsonify(payload), 200
 
+    @app.get("/attention")
+    def get_attention() -> tuple[Response, int]:
+        payload = _attention_payload(app)
+        assert_no_document_text(payload)
+        return jsonify(payload), 200
+
+    @app.post("/attention/review")
+    def review_attention_item() -> tuple[Response, int]:
+        if not request.is_json:
+            return _error("JSON body is required.", "invalid_content_type", 400)
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            return _error("JSON object is required.", "invalid_json", 400)
+        kind = body.get("kind")
+        item_id = body.get("id")
+        action = body.get("action") or "reviewed"
+        if kind not in VALID_KINDS:
+            return _error("Field 'kind' must be scan, quarantine, or flagged.", "invalid_kind", 400)
+        if not isinstance(item_id, str) or not _valid_scan_id(item_id):
+            return _error("Invalid item id.", "invalid_id", 400)
+        if action not in VALID_ACTIONS:
+            return _error("Field 'action' must be reviewed or dismissed.", "invalid_action", 400)
+        reviews: ReviewStore = app.config["REVIEW_STORE"]
+        try:
+            targets = review_targets_for_item(
+                kind=kind,
+                item_id=item_id,
+                watch_store=app.config["WATCH_STORE"],
+                scan_store=app.config["SCAN_STORE"],
+            )
+        except KeyError:
+            return _error("Attention item not found.", "not_found", 404)
+        except ValueError:
+            return _error("Field 'kind' must be scan, quarantine, or flagged.", "invalid_kind", 400)
+        reviews.mark_many(targets, action=action)
+        payload = _attention_payload(app)
+        payload["reviewed"] = {"kind": kind, "id": item_id, "action": action}
+        assert_no_document_text(payload)
+        return jsonify(payload), 200
+
+    @app.post("/attention/review-all")
+    def review_all_attention() -> tuple[Response, int]:
+        action = "reviewed"
+        if request.is_json:
+            body = request.get_json(silent=True)
+            if isinstance(body, dict) and body.get("action"):
+                action = body.get("action")
+        if action not in VALID_ACTIONS:
+            return _error("Field 'action' must be reviewed or dismissed.", "invalid_action", 400)
+        snapshot = _attention_payload(app)
+        reviews: ReviewStore = app.config["REVIEW_STORE"]
+        reviews.mark_many(reviewable_targets(snapshot), action=action)
+        payload = _attention_payload(app)
+        payload["reviewed"] = {"all": True, "action": action}
+        assert_no_document_text(payload)
+        return jsonify(payload), 200
+
     return app
+
+
+def _attention_payload(app: Flask) -> dict[str, Any]:
+    runtime: WatcherRuntime = app.config["WATCHER"]
+    return attention_snapshot(
+        scan_store=app.config["SCAN_STORE"],
+        watch_store=app.config["WATCH_STORE"],
+        review_store=app.config["REVIEW_STORE"],
+        watcher_error=runtime.last_error,
+    )
 
 
 def _validate_watch_folder(raw: str, quarantine_root: Path) -> tuple[Path | None, tuple[Response, int] | None]:
