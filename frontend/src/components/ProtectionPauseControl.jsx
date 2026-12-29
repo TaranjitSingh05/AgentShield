@@ -3,7 +3,6 @@ import { useState } from "react";
 const PRESETS = [
   { id: "15m", label: "15 minutes" },
   { id: "1h", label: "1 hour" },
-  { id: "manual", label: "Until I turn it on" },
 ];
 
 export function ProtectionPauseControl({ summary, busy, onPause, onResume }) {

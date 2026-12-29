@@ -1,6 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
-import { DEFAULT_ACTION_GUARD, mergeUserConfigActionGuard, writeActionGuardPolicyFile } from "./actionGuard.js";
+import {
+  DEFAULT_ACTION_GUARD,
+  mergeUserConfigActionGuard,
+  writeActionGuardPolicyFile,
+} from "./actionGuard.js";
+import {
+  ensureControlSecret,
+  signPayload,
+  writeApprovedDirsSnapshot,
+  writeSignedJsonFile,
+} from "./controlIntegrity.js";
 import { defaultNotificationSettings, mergeNotificationSettings } from "./notificationPolicy.js";
 
 const CONFIG_FILE = "config.json";
@@ -21,11 +31,26 @@ export function defaultUserConfig() {
   };
 }
 
-export function loadUserConfig(userData) {
-  const file = configPath(userData);
-  if (!fs.existsSync(file)) return defaultUserConfig();
+function readSignedPayload(userData, file) {
+  if (!fs.existsSync(file)) return null;
+  const secret = ensureControlSecret(userData);
   try {
     const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (raw?.payload && raw?.mac) {
+      if (signPayload(raw.payload, secret) !== raw.mac) return null;
+      return raw.payload;
+    }
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+export function loadUserConfig(userData) {
+  const file = configPath(userData);
+  const raw = readSignedPayload(userData, file);
+  if (!raw) return defaultUserConfig();
+  try {
     const approvedDirs = Array.isArray(raw.approvedDirs)
       ? raw.approvedDirs.filter((entry) => typeof entry === "string" && entry.trim())
       : [];
@@ -56,8 +81,10 @@ export function saveUserConfig(userData, config) {
     launchAtLogin: Boolean(config.launchAtLogin),
   };
   fs.mkdirSync(userData, { recursive: true });
-  fs.writeFileSync(configPath(userData), JSON.stringify(next, null, 2), "utf8");
+  const secret = ensureControlSecret(userData);
+  writeSignedJsonFile(configPath(userData), next, secret);
   writeActionGuardPolicyFile(userData, next.actionGuard);
+  writeApprovedDirsSnapshot(userData, next.approvedDirs, secret);
   return next;
 }
 

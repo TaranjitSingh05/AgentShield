@@ -51,20 +51,34 @@ export function registerDesktopIpc(ctx) {
 
   ipcMain.handle("agentshield:setProtectionPause", (_event, payload) => {
     const preset = String(payload?.preset || "").trim();
-    if (!preset) return { ok: false, error: "preset is required (15m, 1h, manual)." };
+    if (!preset || !["15m", "1h"].includes(preset)) {
+      return { ok: false, error: "preset is required (15m or 1h)." };
+    }
     const until = pauseUntilForPreset(preset);
-    writeProtectionPauseFile(ctx.userData, {
-      paused: true,
-      until,
-      note: preset,
-    });
+    if (until == null) return { ok: false, error: "invalid pause preset" };
+    try {
+      writeProtectionPauseFile(ctx.userData, {
+        paused: true,
+        until,
+        note: preset,
+        auditLogPath: path.join(ctx.userData, "logs", "mcp_audit.log"),
+      });
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "could not pause" };
+    }
     ctx.onProtectionChanged?.();
+    ctx.onPauseNotify?.("started");
     const pause = readProtectionPauseFile(ctx.userData);
     return { ok: true, pause, summary: protectionPauseSummary(pause) };
   });
 
   ipcMain.handle("agentshield:resumeProtection", () => {
-    writeProtectionPauseFile(ctx.userData, { paused: false, until: null });
+    writeProtectionPauseFile(ctx.userData, {
+      paused: false,
+      until: null,
+      auditLogPath: path.join(ctx.userData, "logs", "mcp_audit.log"),
+    });
+    ctx.onPauseNotify?.("ended");
     ctx.onProtectionChanged?.();
     const pause = readProtectionPauseFile(ctx.userData);
     return { ok: true, pause, summary: protectionPauseSummary(pause) };

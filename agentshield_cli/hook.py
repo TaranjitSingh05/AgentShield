@@ -17,6 +17,7 @@ from agentshield_cli.claude_output import (
     print_stdout,
 )
 from agentshield_cli.session_store import load_session, pop_pending_exposure, save_session, stash_pending_exposure
+from mcp_server.control_paths import is_protected_control_path
 from mcp_server.tools import create_guard, scan_text as mcp_scan_text, secure_fetch_url, secure_read_document
 from mcp_server.url_fetch import audit_url_label
 
@@ -73,6 +74,9 @@ def handle_pre_tool_use(payload: dict[str, Any], *, environ: dict[str, str]) -> 
     guard = create_guard(environ=environ, session_id=session_id)
 
     if tool_name in _ACTION_TOOLS:
+        block_reason = _blocked_control_mutation(tool_name, tool_input, environ=environ)
+        if block_reason:
+            return pre_tool_deny(block_reason)
         gate = _gate_for_tool(tool_name, tool_input, tainted=session.tainted, environ=environ)
         if gate.decision == "deny":
             return pre_tool_deny(gate.reason)
@@ -85,7 +89,7 @@ def handle_pre_tool_use(payload: dict[str, Any], *, environ: dict[str, str]) -> 
             return pre_tool_deny("Read tool missing file_path")
         outcome = secure_read_document(path, guard=guard)
         _record_pending(session_id, tool_use_id, outcome.decision, "file", path, outcome.reason, environ)
-        if outcome.decision != "allow":
+        if outcome.decision not in {"allow", "paused_allow"}:
             return pre_tool_deny(_deny_reason("file read", outcome.decision, outcome.reason))
         return pre_tool_allow()
 
@@ -185,6 +189,27 @@ def _deny_reason(kind: str, decision: str, reason: str) -> str:
     if detail:
         return f"{base} ({detail})"
     return base
+
+
+def _blocked_control_mutation(
+    tool_name: str,
+    tool_input: dict[str, Any],
+    *,
+    environ: dict[str, str],
+) -> str | None:
+    if tool_name in {"Write", "Edit"}:
+        path = str(tool_input.get("file_path") or "").strip()
+        if path and is_protected_control_path(path, environ=environ):
+            return "AgentShield control and log files cannot be modified through the hook"
+    if tool_name == "Bash":
+        command = str(tool_input.get("command") or "")
+        pause_file = str(environ.get("AGENTSHIELD_PROTECTION_PAUSE_FILE") or "")
+        if pause_file and pause_file in command:
+            return "AgentShield pause state cannot be changed from a shell hook"
+        for marker in ("protection_pause.json", "control_secret", "action_guard_policy.json"):
+            if marker in command:
+                return "AgentShield control files cannot be modified through the hook"
+    return None
 
 
 def _gate_for_tool(

@@ -11,6 +11,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from control_integrity import read_control_secret, verify_response_entry
+
 APPROVALS_FILE_ENV = "AGENTSHIELD_ACTION_APPROVALS_FILE"
 
 _POLL_INTERVAL_SEC = 0.25
@@ -195,7 +197,12 @@ def get_response(path: Path, request_id: str) -> dict[str, Any] | None:
     if not isinstance(responses, dict):
         return None
     entry = responses.get(request_id)
-    return entry if isinstance(entry, dict) else None
+    if not isinstance(entry, dict):
+        return None
+    secret = read_control_secret()
+    if secret is None or not verify_response_entry(entry, secret):
+        return None
+    return entry
 
 
 def wait_for_decision(
@@ -213,7 +220,8 @@ def wait_for_decision(
         responses = store.get("responses")
         if isinstance(responses, dict):
             entry = responses.get(request_id)
-            if isinstance(entry, dict):
+            secret = read_control_secret()
+            if isinstance(entry, dict) and secret and verify_response_entry(entry, secret):
                 decision = str(entry.get("decision") or "").strip().lower()
                 if decision in {"approved", "approve", "allow"}:
                     return "approved"

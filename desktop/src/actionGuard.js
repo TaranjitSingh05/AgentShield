@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { ensureControlSecret, writeSignedJsonFile } from "./controlIntegrity.js";
 
 export const DEFAULT_ACTION_GUARD = {
   enabled: true,
@@ -47,9 +48,13 @@ function effect(value, fallback) {
 }
 
 export function writeActionGuardPolicyFile(userData, policy) {
-  const file = policyFilePath(userData);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify(policy, null, 2)}\n`, "utf8");
+  const secret = ensureControlSecret(userData);
+  writeSignedJsonFile(policyFilePath(userData), policy, secret);
+}
+
+export function writeActionGuardDenylistFile(userData, rules) {
+  const secret = ensureControlSecret(userData);
+  writeSignedJsonFile(denylistFilePath(userData), { rules }, secret);
 }
 
 export function mergeUserConfigActionGuard(config) {

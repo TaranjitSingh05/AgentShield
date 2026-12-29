@@ -51,7 +51,19 @@ export function startEventNotifications({
       const id = `${row.timestamp}\t${row.tool}\t${row.sourceLabel}\t${row.decision}`;
       if (seenScans.has(id)) continue;
       seenScans.add(id);
+      const tool = String(row.tool || "").toLowerCase();
       const decision = String(row.decision || "").toLowerCase();
+      if (tool === "protection_pause") {
+        showNotification({
+          title: decision === "paused" ? "Protection paused" : "Protection resumed",
+          body:
+            decision === "paused"
+              ? "AgentShield will keep scanning but will not block until the pause ends."
+              : "Blocking and flagging enforcement are active again.",
+          route: "#/",
+        });
+        continue;
+      }
       if (!shouldNotifyScan(settings, decision)) continue;
       const copy = scanNotificationCopy(row);
       showNotification({ ...copy, route: "#/history" });

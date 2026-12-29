@@ -5,6 +5,8 @@ import {
   policyFilePath,
   writeActionGuardPolicyFile,
 } from "./actionGuard.js";
+import { approvedDirsSnapshotPath } from "./controlIntegrity.js";
+import { configPath } from "./userConfig.js";
 import { protectionPauseFilePath } from "./protectionPause.js";
 
 export function buildGuardEnv({ baseEnv, userConfig, userData }) {
@@ -21,5 +23,8 @@ export function buildGuardEnv({ baseEnv, userConfig, userData }) {
     AGENTSHIELD_ACTION_DENYLIST_FILE: denylistFilePath(userData),
     AGENTSHIELD_HOOK_STATE_DIR: path.join(userData, "hook_state"),
     AGENTSHIELD_PROTECTION_PAUSE_FILE: protectionPauseFilePath(userData),
+    AGENTSHIELD_USER_CONFIG_FILE: configPath(userData),
+    AGENTSHIELD_APPROVED_DIRS_SNAPSHOT: approvedDirsSnapshotPath(userData),
+    AGENTSHIELD_INSTANCE_DIR: path.join(userData, "instance"),
   };
 }

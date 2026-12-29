@@ -23,6 +23,12 @@ export function mcpSourceHeading(sourceType) {
 export function mcpActivitySummary(row) {
   if (!row) return "AI tool check";
   const tool = String(row.tool || "").toLowerCase();
+  if (tool === "protection_pause") {
+    const decision = String(row.decision || "").toLowerCase();
+    if (decision === "paused") return "Protection paused — blocking is off; scans continue.";
+    if (decision === "resumed") return "Protection resumed — blocking is on again.";
+    return "Protection pause updated.";
+  }
   const heading =
     tool === "check_action"
       ? mcpSourceHeading(row.sourceType)
@@ -36,8 +42,14 @@ export function mcpActivitySummary(row) {
     if (decision === "refused") return `Action guard: ${label} — refused.`;
     return `Action guard: ${label}`;
   }
+  if (decision === "paused_allow") {
+    return `${heading}: ${label} — allowed while protection is paused (scan still ran).`;
+  }
   if (decision === "allow" || decision === "ok") {
     return `${heading}: ${label} — allowed through the MCP guard.`;
+  }
+  if (decision === "paused" || decision === "resumed") {
+    return `${heading}: ${label}.`;
   }
   if (decision === "block") {
     return `${heading}: ${label} — blocked by the MCP guard.`;
@@ -70,6 +82,9 @@ export function mcpWhatToDoNow(row) {
   }
   if (decision === "failed") {
     return "Treat this as unsafe to send to an assistant until the check succeeds.";
+  }
+  if (decision === "paused_allow") {
+    return "Protection is paused so content was not blocked, but the scan still ran. Turn protection back on when you can.";
   }
   if (decision === "allow" || decision === "ok") {
     return "Safe to use as far as AgentShield can tell. Detection is not guaranteed.";

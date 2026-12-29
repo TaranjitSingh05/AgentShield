@@ -23,9 +23,19 @@ test("pause presets write and read back", () => {
   assert.match(summary.label, /paused/i);
 });
 
-test("manual pause has no until", () => {
+test("tampered pause file is ignored", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agentshield-pause-"));
-  writeProtectionPauseFile(dir, { paused: true, until: null, note: "manual" });
-  const summary = protectionPauseSummary(readProtectionPauseFile(dir));
-  assert.match(summary.caption, /Until you turn protection back on/i);
+  const until = pauseUntilForPreset("15m");
+  writeProtectionPauseFile(dir, { paused: true, until, note: "15m" });
+  const file = path.join(dir, "protection_pause.json");
+  const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  raw.mac = "0".repeat(64);
+  fs.writeFileSync(file, JSON.stringify(raw, null, 2), "utf8");
+  const state = readProtectionPauseFile(dir);
+  assert.equal(state.paused, false);
+});
+
+test("pause without expiry cannot be written", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agentshield-pause-"));
+  assert.throws(() => writeProtectionPauseFile(dir, { paused: true, until: null, note: "manual" }));
 });

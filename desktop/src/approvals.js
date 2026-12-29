@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { approvalsFilePath } from "./actionGuard.js";
+import { ensureControlSecret, signPayload } from "./controlIntegrity.js";
 
 function emptyStore() {
   return { version: 1, pending: [], responses: {} };
@@ -48,13 +49,15 @@ export function resolveApproval(userData, requestId, { decision, alwaysDeny = fa
   }
   if (!found) return false;
   const responses = store.responses && typeof store.responses === "object" ? store.responses : {};
-  responses[String(requestId)] = {
+  const secret = ensureControlSecret(userData);
+  const unsigned = {
     decision,
     always_deny: Boolean(alwaysDeny),
     resolved_at: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
     action_type: found.action_type,
     target: found.target,
   };
+  responses[String(requestId)] = { ...unsigned, mac: signPayload(unsigned, secret) };
   writeApprovalsStore(userData, { ...store, pending: remaining, responses });
   return true;
 }

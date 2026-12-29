@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 
+from control_integrity import read_signed_envelope
 from security_engine.action_guard import ActionGuardPolicy, default_policy, load_policy_from_mapping
 
 POLICY_FILE_ENV = "AGENTSHIELD_ACTION_GUARD_POLICY_FILE"
@@ -32,24 +33,20 @@ def load_action_policy(environ: dict[str, str] | os._Environ[str] | None = None)
     path = policy_file_path(environ)
     if path is None or not path.is_file():
         return default_policy()
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    payload, _err = read_signed_envelope(path, environ=environ)
+    if payload is None:
         return default_policy()
-    if not isinstance(raw, dict):
-        return default_policy()
-    return load_policy_from_mapping(raw)
+    return load_policy_from_mapping(payload)
 
 
 def load_deny_rules(environ: dict[str, str] | os._Environ[str] | None = None) -> list[tuple[str, str]]:
     path = denylist_file_path(environ)
     if path is None or not path.is_file():
         return []
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    payload, _err = read_signed_envelope(path, environ=environ)
+    if payload is None:
         return []
-    entries = raw.get("rules") if isinstance(raw, dict) else raw
+    entries = payload.get("rules")
     if not isinstance(entries, list):
         return []
     rules: list[tuple[str, str]] = []

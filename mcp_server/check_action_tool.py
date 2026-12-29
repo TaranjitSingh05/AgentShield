@@ -48,7 +48,7 @@ def check_action(
 
     env_map = dict(os.environ if environ is None else environ)
     if is_protection_paused(env_map):
-        outcome = CheckActionOutcome(allowed=True, decision="allow", reason="protection paused")
+        outcome = CheckActionOutcome(allowed=True, decision="paused_allow", reason="protection paused")
         audit_fn(tool="check_action", action_type=str(action_type)[:64], target=target, outcome=outcome)
         return outcome
 

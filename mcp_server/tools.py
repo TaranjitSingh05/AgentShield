@@ -38,6 +38,7 @@ from mcp_server.session_action_state import SessionActionState
 from mcp_server.paths import PathRefusal, check_requested_path
 from mcp_server.source_types import normalize_audit_source_type, normalize_content_source_type
 from protection_pause import is_protection_paused
+from mcp_server.control_paths import is_protected_control_path
 
 from mcp_server.url_fetch import (
     UrlFetchLimits,
@@ -152,6 +153,21 @@ def secure_read_document(path: str | Path, *, guard: McpGuard | None = None) -> 
     g = _require_guard(guard)
     file_label = Path(str(path)).name or "-"
 
+    if is_protected_control_path(path, environ=g.environ):
+        outcome = SecureReadOutcome(
+            decision="refused",
+            risk_score=None,
+            reason="AgentShield control files cannot be read through the guard",
+        )
+        _audit(
+            g,
+            tool="secure_read_document",
+            source_type="file",
+            source_label=file_label,
+            outcome=outcome,
+        )
+        return outcome
+
     approved = check_requested_path(path, approved_dirs=g.settings.approved_dir_strings)
     if isinstance(approved, PathRefusal):
         outcome = SecureReadOutcome(decision="refused", risk_score=None, reason=approved.reason)
@@ -166,6 +182,21 @@ def secure_read_document(path: str | Path, *, guard: McpGuard | None = None) -> 
 
     target = approved.path
     file_label = target.name
+
+    if is_protected_control_path(target, environ=g.environ):
+        outcome = SecureReadOutcome(
+            decision="refused",
+            risk_score=None,
+            reason="AgentShield control files cannot be read through the guard",
+        )
+        _audit(
+            g,
+            tool="secure_read_document",
+            source_type="file",
+            source_label=file_label,
+            outcome=outcome,
+        )
+        return outcome
 
     if not suffix_supported(target):
         outcome = SecureReadOutcome(decision="refused", risk_score=None, reason="unsupported file type")
@@ -232,7 +263,7 @@ def secure_read_document(path: str | Path, *, guard: McpGuard | None = None) -> 
             text = _text_from_bytes(snapshot.data, scan_name)
             if text is not None:
                 outcome = SecureReadOutcome(
-                    decision="allow",
+                    decision="paused_allow",
                     risk_score=score,
                     reason=f"protection paused (scan was {decision})",
                     text=_UNTRUSTED_PREFIX + text,
@@ -362,11 +393,13 @@ def scan_content(
         decision = "flag"
         reason = "flagged content refused by policy"
     safe = decision == "allow"
+    audit_decision = decision
     if is_protection_paused(g.environ) and decision in {"block", "flag"}:
         safe = True
+        audit_decision = "paused_allow"
         reason = f"protection paused (scan was {decision})"
     outcome = ScanContentOutcome(
-        decision=decision,
+        decision=audit_decision,
         risk_score=score,
         reason=reason,
         safe_to_use=safe,

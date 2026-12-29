@@ -1,9 +1,10 @@
-import { app, BrowserWindow, dialog } from "electron";
+import { app, BrowserWindow, dialog, Notification } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { ensureApiKey } from "./apiKeyStore.js";
+import { ensureControlSecret } from "./controlIntegrity.js";
 import { chooseStartRoute, shouldResetSetup } from "./cli.js";
 import { launchBackend, stopBackend, pickPort } from "./backendProcess.js";
 import { createDashboardServer } from "./dashboardServer.js";
@@ -95,6 +96,7 @@ async function start() {
   if (!String(process.env.AGENTSHIELD_API_KEY || "").trim()) {
     process.env.AGENTSHIELD_API_KEY = ensureApiKey(userData);
   }
+  ensureControlSecret(userData);
   const apiKey = String(process.env.AGENTSHIELD_API_KEY || "").trim();
   if (shouldResetSetup()) {
     resetUserSetup(userData, { keepApprovedDirs: true });
@@ -181,16 +183,25 @@ async function start() {
   refreshDesktopChrome();
 
   if (pauseWatcher) clearInterval(pauseWatcher);
+  let lastPauseActive = readProtectionPauseFile(userData).paused;
   pauseWatcher = setInterval(() => {
     const before = readProtectionPauseFile(userData);
     const after = readProtectionPauseFile(userData);
-    if (before.paused && !after.paused) refreshDesktopChrome();
+    if (before.paused && !after.paused) {
+      notifyProtectionPauseChange("ended");
+      refreshDesktopChrome();
+    }
+    if (!lastPauseActive && after.paused) {
+      notifyProtectionPauseChange("started");
+    }
+    lastPauseActive = after.paused;
   }, 15_000);
 
   registerDesktopIpc({
     userData,
     mainWindow,
     onProtectionChanged: refreshDesktopChrome,
+    onPauseNotify: (phase) => notifyProtectionPauseChange(phase),
     pythonPath,
     projectRoot,
     apiPort,
@@ -303,6 +314,21 @@ function lockNavigation(contents, origin) {
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
   contents.on("will-navigate", allow);
   contents.on("will-redirect", allow);
+}
+
+function notifyProtectionPauseChange(phase) {
+  if (!Notification.isSupported()) return;
+  if (phase === "started") {
+    new Notification({
+      title: "AgentShield protection paused",
+      body: "Blocking is off until the timer ends. Scans and logs continue.",
+    }).show();
+    return;
+  }
+  new Notification({
+    title: "AgentShield protection resumed",
+    body: "Blocking, flagging, and quarantine enforcement are on again.",
+  }).show();
 }
 
 function sameOrigin(url, origin) {

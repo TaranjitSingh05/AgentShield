@@ -27,6 +27,14 @@ export function buildToolServerEnv({ projectRoot, guardEnv }) {
     AGENTSHIELD_APPROVED_DIRS: resolveApprovedDirsList(guardEnv.AGENTSHIELD_APPROVED_DIRS),
     AGENTSHIELD_MCP_AUDIT_LOG: path.resolve(String(guardEnv.AGENTSHIELD_MCP_AUDIT_LOG || "")),
     AGENTSHIELD_MCP_SESSION_LOG: path.resolve(String(guardEnv.AGENTSHIELD_MCP_SESSION_LOG || "")),
+    AGENTSHIELD_PROTECTION_PAUSE_FILE: path.resolve(String(guardEnv.AGENTSHIELD_PROTECTION_PAUSE_FILE || "")),
+    AGENTSHIELD_APPROVED_DIRS_SNAPSHOT: path.resolve(String(guardEnv.AGENTSHIELD_APPROVED_DIRS_SNAPSHOT || "")),
+    AGENTSHIELD_ACTION_GUARD_POLICY_FILE: path.resolve(String(guardEnv.AGENTSHIELD_ACTION_GUARD_POLICY_FILE || "")),
+    AGENTSHIELD_ACTION_DENYLIST_FILE: path.resolve(String(guardEnv.AGENTSHIELD_ACTION_DENYLIST_FILE || "")),
+    AGENTSHIELD_ACTION_APPROVALS_FILE: path.resolve(String(guardEnv.AGENTSHIELD_ACTION_APPROVALS_FILE || "")),
+    AGENTSHIELD_HOOK_STATE_DIR: path.resolve(String(guardEnv.AGENTSHIELD_HOOK_STATE_DIR || "")),
+    AGENTSHIELD_USER_CONFIG_FILE: path.resolve(String(guardEnv.AGENTSHIELD_USER_CONFIG_FILE || "")),
+    AGENTSHIELD_INSTANCE_DIR: path.resolve(String(guardEnv.AGENTSHIELD_INSTANCE_DIR || "")),
   };
   const timeout = String(guardEnv.AGENTSHIELD_SCAN_TIMEOUT || "").trim();
   if (timeout) env.AGENTSHIELD_SCAN_TIMEOUT = timeout;

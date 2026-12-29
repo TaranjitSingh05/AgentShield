@@ -11,6 +11,7 @@ _DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024
 _DEFAULT_SCAN_TIMEOUT_SEC = 60.0
 
 APPROVED_DIRS_ENV = "AGENTSHIELD_APPROVED_DIRS"
+APPROVED_DIRS_SNAPSHOT_ENV = "AGENTSHIELD_APPROVED_DIRS_SNAPSHOT"
 MAX_FILE_BYTES_ENV = "AGENTSHIELD_MAX_FILE_BYTES"
 SCAN_TIMEOUT_ENV = "AGENTSHIELD_SCAN_TIMEOUT"
 FLAG_REQUIRES_APPROVAL_ENV = "AGENTSHIELD_FLAG_REQUIRES_APPROVAL"
@@ -92,12 +93,36 @@ def _parse_approved_dirs(raw: str | None) -> tuple[str, ...]:
     return tuple(piece for piece in parts if piece)
 
 
+def _approved_dirs_from_snapshot(environ: Mapping[str, str]) -> tuple[str, ...] | None:
+    from pathlib import Path
+
+    from control_integrity import read_signed_envelope
+
+    raw = environ.get(APPROVED_DIRS_SNAPSHOT_ENV)
+    if raw is None or not str(raw).strip():
+        return None
+    path = Path(str(raw).strip())
+    payload, err = read_signed_envelope(path, environ=environ)
+    if payload is None:
+        return ()
+    entries = payload.get("approvedDirs")
+    if not isinstance(entries, list):
+        return ()
+    dirs = [str(piece).strip() for piece in entries if str(piece).strip()]
+    return tuple(dirs)
+
+
 def load_settings(environ: Mapping[str, str] | None = None) -> McpGuardSettings:
     """Read settings from ``environ`` (defaults to ``os.environ``)."""
 
     env = os.environ if environ is None else environ
+    snapshot_dirs = _approved_dirs_from_snapshot(env)
+    if snapshot_dirs is not None:
+        approved = snapshot_dirs
+    else:
+        approved = _parse_approved_dirs(env.get(APPROVED_DIRS_ENV))
     return McpGuardSettings(
-        approved_dir_strings=_parse_approved_dirs(env.get(APPROVED_DIRS_ENV)),
+        approved_dir_strings=approved,
         max_file_bytes=_parse_positive_int(env.get(MAX_FILE_BYTES_ENV), _DEFAULT_MAX_FILE_BYTES),
         scan_timeout_sec=_parse_positive_float(env.get(SCAN_TIMEOUT_ENV), _DEFAULT_SCAN_TIMEOUT_SEC),
         flag_requires_approval=_parse_flag_requires_approval(env.get(FLAG_REQUIRES_APPROVAL_ENV)),
