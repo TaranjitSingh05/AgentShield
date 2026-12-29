@@ -1,4 +1,5 @@
-﻿tests/data/heldout.csv
+tests/data/heldout.csv
+tests/data/heldout_v2.csv
 
 # Secrets. .env.example is the placeholder file and stays visible.
 .env
