@@ -1,4 +1,7 @@
-import { describe, expect, it, beforeEach } from "vitest";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+
+import { createMemoryStorage } from "../src/domain/session.js";
 import {
   exportWrongResultReportsJson,
   listWrongResultReports,
@@ -7,7 +10,11 @@ import {
 
 describe("wrongResultFeedback", () => {
   beforeEach(() => {
-    localStorage.clear();
+    globalThis.window = { localStorage: createMemoryStorage() };
+  });
+
+  afterEach(() => {
+    delete globalThis.window;
   });
 
   it("stores and exports local wrong-result reports", () => {
@@ -18,8 +25,8 @@ describe("wrongResultFeedback", () => {
       filename: "note.txt",
       comment: "should have been allow",
     });
-    expect(listWrongResultReports()).toHaveLength(1);
+    assert.equal(listWrongResultReports().length, 1);
     const exported = JSON.parse(exportWrongResultReportsJson());
-    expect(exported[0].comment).toBe("should have been allow");
+    assert.equal(exported[0].comment, "should have been allow");
   });
 });
