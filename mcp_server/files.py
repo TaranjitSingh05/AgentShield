@@ -7,7 +7,8 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
-ALLOWED_SUFFIXES = frozenset({".txt", ".text", ".pdf", ".docx", ".html", ".htm"})
+from security_engine.extraction.formats import ALLOWED_SUFFIXES
+
 MAX_TEXT_CHARS = 500_000
 
 _FILE_ATTRIBUTE_REPARSE_POINT = 0x400

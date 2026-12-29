@@ -53,6 +53,7 @@ def extract_html_bytes(data: bytes) -> ExtractionResult:
         ("metadata", parser.meta_texts, VisibilitySignalKind.METADATA),
         ("hidden_text", parser.hidden_texts, VisibilitySignalKind.HIDDEN_CONTENT),
         ("tiny_text", parser.tiny_texts, VisibilitySignalKind.EXTREMELY_SMALL_TEXT),
+        ("inert_script", parser.inert_scripts, VisibilitySignalKind.HIDDEN_CONTENT),
     )
     for kind, items, signal in hidden_groups:
         for item in items:
@@ -107,8 +108,10 @@ class _HTMLExtractor(HTMLParser):
         self.meta_texts: list[str] = []
         self.hidden_texts: list[str] = []
         self.tiny_texts: list[str] = []
+        self.inert_scripts: list[str] = []
         self.metadata: dict[str, str] = {}
-        self._skip = 0
+        self._inert_stack: list[str] = []
+        self._inert_buf: list[str] = []
         self._hidden_stack: list[str] = []
         self._tiny_stack: list[str] = []
         self._hidden_buf: list[str] = []
@@ -123,7 +126,7 @@ class _HTMLExtractor(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attr = {k.lower(): (v or "") for k, v in attrs}
         if tag in {"script", "style"}:
-            self._skip += 1
+            self._inert_stack.append(tag)
         if tag == "title":
             self._in_title = True
         if tag == "br":
@@ -155,8 +158,12 @@ class _HTMLExtractor(HTMLParser):
             self._tiny_stack.append(tag)
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in {"script", "style"} and self._skip:
-            self._skip -= 1
+        if self._inert_stack and tag == self._inert_stack[-1] and tag in {"script", "style"}:
+            self._inert_stack.pop()
+            blob = "".join(self._inert_buf).strip()
+            self._inert_buf.clear()
+            if blob:
+                self.inert_scripts.append(blob)
         if tag == "title" and self._in_title:
             self._in_title = False
             title = "".join(self._title_buf).strip()
@@ -180,7 +187,8 @@ class _HTMLExtractor(HTMLParser):
             self.visible_parts.append("\n")
 
     def handle_data(self, data: str) -> None:
-        if self._skip:
+        if self._inert_stack:
+            self._inert_buf.append(data)
             return
         if self._in_title:
             self._title_buf.append(data)

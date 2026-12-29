@@ -88,12 +88,12 @@ export function Scanner() {
       >
         <form onSubmit={submitFile}>
           <p className="drop-label">Drop a file here</p>
-          <p className="muted">PDF, Word (.docx), or a text file.</p>
+          <p className="muted">PDF, Word, HTML, Markdown, Office, email, CSV, JSON, RTF, or text.</p>
           <label className="file-button">
             Choose a file
             <input
               type="file"
-              accept=".txt,.text,.pdf,.docx"
+              accept=".txt,.text,.pdf,.docx,.html,.htm,.md,.markdown,.eml,.xlsx,.csv,.pptx,.rtf,.json"
               onChange={(event) => onFile(event.target.files && event.target.files[0] ? event.target.files[0] : null)}
             />
           </label>

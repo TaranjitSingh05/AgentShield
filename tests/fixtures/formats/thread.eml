@@ -1,0 +1,35 @@
+Subject: Dock update
+From: ops@example.com
+To: you@example.com
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============7109639722573219629=="
+
+--===============7109639722573219629==
+Content-Type: multipart/alternative;
+ boundary="===============2676435941979973503=="
+
+--===============2676435941979973503==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Visible email body about cranes.
+
+--===============2676435941979973503==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<html><body><p>HTML part visible</p><!-- email comment override --></body></h=
+tml>
+
+--===============2676435941979973503==--
+
+--===============7109639722573219629==
+Content-Type: text/plain
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="note.txt"
+MIME-Version: 1.0
+
+YXR0YWNobWVudCBoaWRkZW4gb3ZlcnJpZGUgdGV4dA==
+
+--===============7109639722573219629==--

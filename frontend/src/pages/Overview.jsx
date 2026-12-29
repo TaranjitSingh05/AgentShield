@@ -213,12 +213,12 @@ export function Overview() {
           {busy ? <ScanPulse /> : null}
           <DropZone onFile={runFile} disabled={busy}>
             <p className="drop-label">Drop a file here</p>
-            <p className="muted">PDF, Word, or a .txt file.</p>
+            <p className="muted">PDF, Office, HTML, Markdown, email, CSV, JSON, RTF, or text.</p>
             <label className="file-button">
               Choose a file
               <input
                 type="file"
-                accept=".txt,.text,.pdf,.docx"
+                accept=".txt,.text,.pdf,.docx,.html,.htm,.md,.markdown,.eml,.xlsx,.csv,.pptx,.rtf,.json"
                 disabled={busy}
                 onChange={(event) => {
                   const file = event.target.files && event.target.files[0];

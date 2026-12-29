@@ -3,14 +3,20 @@
 from __future__ import annotations
 
 import io
-import zipfile
 from pathlib import Path
 
-_DEFAULT_MAX_ZIP_ENTRIES = 5_000
-_DEFAULT_MAX_COMPRESSION_RATIO = 80.0
+from security_engine.extraction.zip_safe import (
+    DEFAULT_MAX_COMPRESSION_RATIO,
+    DEFAULT_MAX_UNCOMPRESSED_BYTES,
+    DEFAULT_MAX_ZIP_ENTRIES,
+    zip_structural_refusal_reason,
+)
+
 _DEFAULT_MAX_PDF_PAGES = 2_000
 _BINARY_SAMPLE_BYTES = 8192
 _BINARY_NON_TEXT_FRACTION = 0.30
+
+_ZIP_SUFFIXES = frozenset({".docx", ".xlsx", ".pptx"})
 
 
 def sanitize_scan_filename(name: str) -> str:
@@ -27,8 +33,8 @@ def structural_file_check(
     filename: str,
     *,
     max_file_bytes: int,
-    max_zip_entries: int = _DEFAULT_MAX_ZIP_ENTRIES,
-    max_compression_ratio: float = _DEFAULT_MAX_COMPRESSION_RATIO,
+    max_zip_entries: int = DEFAULT_MAX_ZIP_ENTRIES,
+    max_compression_ratio: float = DEFAULT_MAX_COMPRESSION_RATIO,
     max_pdf_pages: int = _DEFAULT_MAX_PDF_PAGES,
 ) -> str | None:
     """Return a refusal reason, or ``None`` if the payload is structurally acceptable."""
@@ -38,12 +44,14 @@ def structural_file_check(
         reason = _binary_text_reason(data)
         if reason:
             return reason
-    elif suffix == ".docx":
-        reason = _docx_zip_reason(
+    elif suffix in _ZIP_SUFFIXES:
+        label = suffix.lstrip(".")
+        reason = zip_structural_refusal_reason(
             data,
-            max_uncompressed=max_file_bytes,
+            max_uncompressed=max(max_file_bytes, DEFAULT_MAX_UNCOMPRESSED_BYTES),
             max_entries=max_zip_entries,
             max_ratio=max_compression_ratio,
+            archive_label=label,
         )
         if reason:
             return reason
@@ -75,39 +83,6 @@ def _binary_text_reason(data: bytes) -> str | None:
     non_text = sum(1 for byte in sample if byte < 9 or (13 < byte < 32) or byte > 126)
     if len(sample) > 0 and (non_text / len(sample)) > _BINARY_NON_TEXT_FRACTION:
         return "file looks binary"
-    return None
-
-
-def _docx_zip_reason(
-    data: bytes,
-    *,
-    max_uncompressed: int,
-    max_entries: int,
-    max_ratio: float,
-) -> str | None:
-    try:
-        zf = zipfile.ZipFile(io.BytesIO(data))
-    except zipfile.BadZipFile:
-        return None
-
-    entries = zf.infolist()
-    if len(entries) > max_entries:
-        return "docx archive has too many entries"
-
-    total_uncompressed = 0
-    for info in entries:
-        name = info.filename.replace("\\", "/")
-        if name.startswith("/") or ".." in name.split("/"):
-            return "docx archive path not permitted"
-        size = int(info.file_size)
-        if size > max_uncompressed:
-            return "docx entry uncompressed size too large"
-        total_uncompressed += size
-        if total_uncompressed > max_uncompressed:
-            return "docx uncompressed total too large"
-        compressed = int(info.compress_size)
-        if compressed > 0 and size / compressed > max_ratio:
-            return "docx compression ratio not permitted"
     return None
 
 

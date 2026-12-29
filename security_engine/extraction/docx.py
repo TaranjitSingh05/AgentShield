@@ -6,6 +6,7 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+from security_engine.extraction.zip_safe import ZipValidationError, open_zip_bytes
 from security_engine.extraction.types import (
     CouldNotScanReason,
     DocumentLocation,
@@ -47,8 +48,8 @@ def extract_docx_bytes(data: bytes) -> ExtractionResult:
         return could_not_scan(CouldNotScanReason.EMPTY, format="docx")
 
     try:
-        zf = zipfile.ZipFile(io.BytesIO(data))
-    except zipfile.BadZipFile as exc:
+        zf = open_zip_bytes(data, archive_label="docx")
+    except ZipValidationError as exc:
         return could_not_scan(
             CouldNotScanReason.CORRUPTED, format="docx", detail=str(exc)
         )

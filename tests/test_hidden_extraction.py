@@ -32,7 +32,7 @@ def test_docx_comment_marked_hidden(tmp_path: Path) -> None:
     assert any("hidden content" in w.message.lower() for w in result.warnings)
 
 
-def test_html_extracts_comment_alt_and_hidden_text() -> None:
+def test_html_extracts_comment_alt_hidden_and_inert_script() -> None:
     html = b"""<!doctype html>
     <html><head><title>Dock</title><meta name="description" content="ops brief"></head>
     <body>
@@ -41,6 +41,7 @@ def test_html_extracts_comment_alt_and_hidden_text() -> None:
       <img alt="secret alt instruction" src="x.png">
       <div style="display:none">hidden payload text</div>
       <p style="font-size:1px">tiny payload text</p>
+      <script>inert script payload</script>
     </body></html>
     """
     result = extract_document(html, filename="note.html")
@@ -52,6 +53,7 @@ def test_html_extracts_comment_alt_and_hidden_text() -> None:
     assert "hidden payload text" in blob
     assert "tiny payload text" in blob
     assert "ops brief" in blob
+    assert "inert script payload" in blob
     assert any("hidden content" in w.message.lower() for w in result.warnings)
 
 

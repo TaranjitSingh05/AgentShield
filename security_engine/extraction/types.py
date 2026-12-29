@@ -38,7 +38,7 @@ class VisibilitySignalKind(str, Enum):
 class DocumentLocation:
     """Where a span of text came from within the source file."""
 
-    format: Literal["pdf", "docx", "txt", "html"]
+    format: str
     page_number: int | None = None
     docx_part: str | None = None
     docx_part_index: int | None = None

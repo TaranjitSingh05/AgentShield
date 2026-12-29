@@ -20,6 +20,7 @@ from typing import Any, Callable, Mapping, Protocol
 
 from security_engine.extraction import extract_document
 from security_engine.extraction.chunking import segments_to_full_text
+from security_engine.extraction.formats import ALLOWED_SUFFIXES
 from security_engine.extraction.types import ScanOutcome
 
 logger = logging.getLogger(__name__)
@@ -32,7 +33,6 @@ DEFAULT_API_URL = "http://127.0.0.1:5000"
 # Keep aligned with backend.config (the API rejects anything larger).
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 MAX_TEXT_CHARS = 500_000
-ALLOWED_SUFFIXES = frozenset({".txt", ".text", ".pdf", ".docx", ".html", ".htm"})
 
 PREVIEW_CHARS = 400
 DISCLAIMER = (

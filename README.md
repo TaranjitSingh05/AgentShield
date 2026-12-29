@@ -8,7 +8,7 @@ It **reduces risk** from known injection patterns and many malicious phrasings. 
 
 ## What it can do
 
-- Scan **`.txt` / `.text`**, **`.pdf`**, **`.docx`**, **`.html` / `.htm`**, and pasted text on your PC (default file size cap **25 MB**, pasted text cap **500,000** characters).
+- Scan **`.txt` / `.text`**, **`.pdf`**, **`.docx`**, **`.html` / `.htm`**, **`.md`**, **`.eml`**, **`.xlsx`**, **`.csv`**, **`.pptx`**, **`.rtf`**, **`.json`**, and pasted text on your PC (default file size cap **25 MB**, pasted text cap **500,000** characters). Hidden or non-visible spans (comments, metadata, hidden rows/slides, script bodies as inert text, etc.) are extracted and surfaced as **warning signals**, not proof of attack. **OCR for images is off by default** (no OCR dependency in the default install).
 - Use a **fail-closed** posture: if extraction or scanning fails, times out, or is unclear, content is **not** treated as safe or forwarded as approved input.
 - Show **allow / flag / block** with rule explanations when a pattern matches.
 - Restrict MCP reads to **folders you approve** (no symlink/junction follow, no `..` traversal).
