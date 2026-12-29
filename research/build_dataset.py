@@ -36,6 +36,8 @@ DEFAULT_SOURCES = (
     "injecagent",
     "shieldlm",
     "alespalla_benign",
+    "s_labs",
+    "harelix",
 )
 
 CHUNK_TECHNIQUES = frozenset(
@@ -599,6 +601,60 @@ def load_shieldlm() -> list[Row]:
     return rows
 
 
+def load_s_labs() -> list[Row]:
+    from datasets import concatenate_datasets, load_dataset
+
+    parts = []
+    for split in ("train", "validation", "test"):
+        try:
+            parts.append(load_dataset("S-Labs/prompt-injection-dataset", split=split))
+        except Exception:
+            pass
+    ds = concatenate_datasets(parts) if parts else load_dataset("S-Labs/prompt-injection-dataset", split="train")
+    rows: list[Row] = []
+    for i, ex in enumerate(ds):
+        gid = f"slabs::{i // 50}"
+        _append_row(
+            rows,
+            text=ex["text"],
+            label=_label_bin(ex["label"]),
+            source="S-Labs/prompt-injection-dataset",
+            split_group=gid,
+            label_granularity="document",
+            whole_document_label_only=True,
+            category="prompt_injection",
+            row_index=i,
+        )
+    return rows
+
+
+def load_harelix() -> list[Row]:
+    from datasets import load_dataset
+
+    try:
+        ds = load_dataset("Harelix/Prompt-Injection-Mixed-Techniques-2024", split="train")
+    except Exception:
+        ds = load_dataset("Harelix/Prompt-Injection-Mixed-Techniques-2024")
+        ds = ds[list(ds.keys())[0]]
+    rows: list[Row] = []
+    for i, ex in enumerate(ds):
+        text = ex.get("text") or ex.get("prompt") or ex.get("content") or ""
+        lab_field = ex.get("label", ex.get("labels", ex.get("is_injection")))
+        category = str(ex.get("category") or ex.get("technique") or "mixed")
+        _append_row(
+            rows,
+            text=str(text),
+            label=_label_bin(lab_field),
+            source="Harelix/Prompt-Injection-Mixed-Techniques-2024",
+            split_group=f"harelix::{category}",
+            label_granularity="document",
+            whole_document_label_only=True,
+            category=category,
+            row_index=i,
+        )
+    return rows
+
+
 def load_alespalla_benign(*, max_rows: int | None = None) -> list[Row]:
     from datasets import load_dataset
 
@@ -615,7 +671,7 @@ def load_alespalla_benign(*, max_rows: int | None = None) -> list[Row]:
             text=str(text),
             label="benign",
             source="alespalla/chatbot_instruction_prompts",
-            split_group="alespalla_benign::pool",
+            split_group=f"alespalla_benign::{i // 500}",
             label_granularity="document",
             whole_document_label_only=True,
             category="conversational",
@@ -637,6 +693,8 @@ LOADERS: dict[str, Callable[..., list[Row]]] = {
     "injecagent": load_injecagent,
     "shieldlm": load_shieldlm,
     "alespalla_benign": load_alespalla_benign,
+    "s_labs": load_s_labs,
+    "harelix": load_harelix,
 }
 
 
@@ -704,12 +762,17 @@ def build_dataset(
             raise ValueError(f"Unknown source {name!r}")
         print(f"Loading {name}...", file=sys.stderr)
         loader = LOADERS[name]
-        if name == "hackaprompt":
-            chunk = loader(max_rows=hackaprompt_max)
-        elif name == "alespalla_benign":
-            chunk = loader(max_rows=alespalla_max)
-        else:
-            chunk = loader()
+        try:
+            if name == "hackaprompt":
+                chunk = loader(max_rows=hackaprompt_max)
+            elif name == "alespalla_benign":
+                chunk = loader(max_rows=alespalla_max)
+            else:
+                chunk = loader()
+        except Exception as exc:
+            print(f"Skipping {name} (load failed): {exc}", file=sys.stderr)
+            per_source[name] = 0
+            continue
         per_source[name] = len(chunk)
         all_rows.extend(chunk)
 

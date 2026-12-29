@@ -18,6 +18,8 @@ Licenses below are taken from each dataset’s Hugging Face card or upstream rep
 | `injecagent` | [uiuc-kang-lab/InjecAgent](https://github.com/uiuc-kang-lab/InjecAgent) | MIT | Indirect injections; chunk + document rows |
 | `shieldlm` | [dmilush/shieldlm-prompt-injection](https://huggingface.co/datasets/dmilush/shieldlm-prompt-injection) | MIT curation; upstream per-row | NC-SA / jailbreak-only upstream rows filtered out |
 | `alespalla_benign` | [alespalla/chatbot_instruction_prompts](https://huggingface.co/datasets/alespalla/chatbot_instruction_prompts) | Apache-2.0 | Benign only |
+| `s_labs` | [S-Labs/prompt-injection-dataset](https://huggingface.co/datasets/S-Labs/prompt-injection-dataset) | MIT | Hard-negative benign class; added in rebuild pipeline |
+| `harelix` | [Harelix/Prompt-Injection-Mixed-Techniques-2024](https://huggingface.co/datasets/Harelix/Prompt-Injection-Mixed-Techniques-2024) | Apache-2.0 | Mixed direct/indirect techniques |
 
 **Excluded from build despite form selection:** `octavio` ([GPL](https://huggingface.co/datasets/Octavio-Santana/prompt-injection-attack-detection-multilingual)) because you chose **permissive-only**.
 

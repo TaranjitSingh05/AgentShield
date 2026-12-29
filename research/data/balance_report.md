@@ -1,16 +1,16 @@
 # Class balance report
 
 ## overall
-- benign: 755 (23.88%)
-- malicious: 2406 (76.12%)
-- total: 3161
+- benign: 68963 (59.70%)
+- malicious: 46547 (40.30%)
+- total: 115510
 
 ## split_train
-- benign: 575 (22.16%)
-- malicious: 2020 (77.84%)
-- total: 2595
+- benign: 57981 (59.14%)
+- malicious: 40064 (40.86%)
+- total: 98045
 
 ## split_val
-- benign: 180 (31.80%)
-- malicious: 386 (68.20%)
-- total: 566
+- benign: 10982 (62.88%)
+- malicious: 6483 (37.12%)
+- total: 17465

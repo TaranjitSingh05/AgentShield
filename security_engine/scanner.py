@@ -9,6 +9,13 @@ from typing import Any, BinaryIO
 
 from security_engine.extraction import extract_document
 from security_engine.extraction.types import ExtractionResult, ScanOutcome
+from security_engine.ml_engine.artifact_identity import (
+    PRODUCTION_SVM_ARTIFACT_NAME,
+    ensure_production_svm_fingerprint_in_meta,
+    fingerprint_file,
+    load_training_meta,
+    svm_fingerprint_from_meta,
+)
 from security_engine.ml_engine.classifier import SklearnTextClassifier, TextClassifier, load_classifier
 from security_engine.ml_engine.types import LABEL_MALICIOUS
 from security_engine.rule_engine.scanner import scan_text
@@ -49,6 +56,10 @@ class ScanStrategy(str, Enum):
 class ScanStatus(str, Enum):
     OK = "ok"
     FAILED = "failed"
+
+
+class ThresholdArtifactMismatchError(RuntimeError):
+    """Raised when scan_thresholds.json does not match the production ML artifact."""
 
 
 @dataclass(frozen=True)
@@ -169,6 +180,46 @@ class DocumentScanResult:
         }
 
 
+def validate_production_thresholds_sync(
+    thresholds_path: Path | None = None,
+    artifact_path: Path | None = None,
+) -> None:
+    """Fail closed if tuned thresholds are missing or out of sync with the SVM artifact."""
+    tpath = thresholds_path or DEFAULT_THRESHOLDS_PATH
+    apath = artifact_path or DEFAULT_ML_ARTIFACT
+    if not tpath.is_file():
+        raise ThresholdArtifactMismatchError(f"Thresholds file not found: {tpath}")
+    if not apath.is_file():
+        raise ThresholdArtifactMismatchError(f"ML artifact not found: {apath}")
+
+    data = json.loads(tpath.read_text(encoding="utf-8"))
+    expected_artifact = data.get("ml_artifact")
+    expected_fp = data.get("ml_artifact_fingerprint_sha256")
+    if not expected_artifact or not expected_fp:
+        raise ThresholdArtifactMismatchError(
+            f"Thresholds {tpath} missing ml_artifact or ml_artifact_fingerprint_sha256 "
+            "(re-run research/tune_hybrid.py after training)."
+        )
+    if expected_artifact != PRODUCTION_SVM_ARTIFACT_NAME:
+        raise ThresholdArtifactMismatchError(
+            f"Thresholds reference {expected_artifact!r}; expected {PRODUCTION_SVM_ARTIFACT_NAME!r}."
+        )
+
+    actual_fp = fingerprint_file(apath)
+    if actual_fp != expected_fp:
+        raise ThresholdArtifactMismatchError(
+            "ML artifact fingerprint does not match scan_thresholds.json "
+            f"(thresholds={expected_fp[:12]}…, artifact={actual_fp[:12]}…). "
+            "Re-run research/tune_hybrid.py on the current validation split."
+        )
+
+    meta_fp = svm_fingerprint_from_meta(load_training_meta())
+    if meta_fp and meta_fp != expected_fp:
+        raise ThresholdArtifactMismatchError(
+            "training_meta.json production SVM fingerprint does not match scan_thresholds.json."
+        )
+
+
 def load_thresholds(path: Path | None = None) -> ThresholdConfig:
     path = path or DEFAULT_THRESHOLDS_PATH
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -198,8 +249,11 @@ def default_scanner_config(
     *,
     strategy: ScanStrategy | None = None,
     thresholds_path: Path | None = None,
+    skip_artifact_sync_check: bool = False,
 ) -> ScannerConfig:
     path = thresholds_path or DEFAULT_THRESHOLDS_PATH
+    if not skip_artifact_sync_check and path.resolve() == DEFAULT_THRESHOLDS_PATH.resolve():
+        validate_production_thresholds_sync(path, DEFAULT_ML_ARTIFACT)
     strat = strategy if strategy is not None else load_hybrid_strategy(path)
     return ScannerConfig(
         strategy=strat,
@@ -384,11 +438,19 @@ def tune_thresholds_on_validation(
     weighted_scores = [
         rules_weight * r + ml_weight * (m * 100.0) for r, m in zip(rule_scores, ml_probs, strict=True)
     ]
+    ruled_weighted = [ws for rs, ws in zip(rule_scores, weighted_scores, strict=True) if rs > 0]
+    ruled_labels = [lab for rs, lab in zip(rule_scores, y_true, strict=True) if rs > 0]
     weighted_flag, weighted_block = _tune_weighted_thresholds(
-        weighted_scores, y_true, max_fpr=max_benign_fpr
+        ruled_weighted or weighted_scores,
+        ruled_labels or y_true,
+        max_fpr=max_benign_fpr,
     )
 
-    ml_moderate, ml_high = _tune_ml_thresholds(ml_probs, y_true, target_fpr=max_benign_fpr)
+    silent_ml = [mp for rs, mp in zip(rule_scores, ml_probs, strict=True) if rs <= 0]
+    silent_labels = [lab for rs, lab in zip(rule_scores, y_true, strict=True) if rs <= 0]
+    ml_high = _tune_ml_block_threshold(silent_ml or ml_probs, silent_labels or y_true, max_fpr=max_benign_fpr)
+    ml_moderate, either_high = _tune_ml_thresholds(ml_probs, y_true, target_fpr=max_benign_fpr)
+    ml_moderate = min(ml_moderate, ml_high, either_high)
 
     return ThresholdConfig(
         rules_weight=rules_weight,
@@ -530,10 +592,14 @@ def write_thresholds(
     *,
     tuned_on: str,
     hybrid_strategy: ScanStrategy = ScanStrategy.WEIGHTED,
+    ml_artifact_fingerprint_sha256: str | None = None,
+    ml_artifact: str = PRODUCTION_SVM_ARTIFACT_NAME,
 ) -> None:
     payload = {
-        "version": 1,
+        "version": 2,
         "tuned_on": tuned_on,
+        "ml_artifact": ml_artifact,
+        "ml_artifact_fingerprint_sha256": ml_artifact_fingerprint_sha256,
         "hybrid_strategy": hybrid_strategy.value,
         "rules_weight": config.rules_weight,
         "ml_weight": config.ml_weight,
@@ -602,6 +668,24 @@ def _tune_weighted_thresholds(
     return best_flag, best_block
 
 
+def _tune_ml_block_threshold(
+    ml_probs: list[float],
+    labels: list[str],
+    *,
+    max_fpr: float,
+) -> float:
+    candidates = sorted(set(ml_probs))
+    if not candidates:
+        return 0.72
+    chosen = candidates[-1]
+    for t in candidates:
+        y_pred = ["malicious" if p >= t else "benign" for p in ml_probs]
+        if _false_positive_rate(labels, y_pred) <= max_fpr:
+            chosen = t
+            break
+    return chosen
+
+
 def _tune_ml_thresholds(
     ml_probs: list[float],
     labels: list[str],
@@ -650,7 +734,12 @@ def _decide_chunk(
     ml_probability: float,
 ) -> tuple[ScanDecision, float]:
     if strategy == ScanStrategy.WEIGHTED:
-        combined = thresholds.rules_weight * rule_score + thresholds.ml_weight * (ml_probability * 100.0)
+        ml_score = ml_probability * 100.0
+        if rule_score <= 0:
+            if ml_probability >= thresholds.ml_high_min:
+                return ScanDecision.BLOCK, ml_score
+            return ScanDecision.ALLOW, ml_score
+        combined = thresholds.rules_weight * rule_score + thresholds.ml_weight * ml_score
         if combined >= thresholds.weighted_block_min:
             return ScanDecision.BLOCK, combined
         if combined >= thresholds.weighted_flag_min:
@@ -796,6 +885,8 @@ __all__ = [
     "evaluate_hybrid_strategy_on_labeled",
     "load_hybrid_strategy",
     "select_hybrid_operating_point",
+    "ThresholdArtifactMismatchError",
     "tune_thresholds_on_validation",
+    "validate_production_thresholds_sync",
     "write_thresholds",
 ]

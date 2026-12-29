@@ -1,31 +1,37 @@
 {
   "random_seed": 42,
-  "train_rows": 2920,
-  "train_rows_augmented": 26029,
-  "val_rows": 766,
+  "train_rows": 98045,
+  "train_rows_augmented": 193989,
+  "val_rows": 17465,
   "augmentation": "disguised variants generated from the training split only",
   "models": {
     "tfidf_logistic_regression": {
       "artifact": "C:/Users/TARANJIT SINGH/Desktop/Major_Project_1/security_engine/ml_engine/artifacts/tfidf_logistic_regression.joblib",
       "val_metrics": {
-        "precision": 0.9919354838709677,
-        "recall": 0.9559585492227979,
-        "f1": 0.9736147757255936,
-        "false_positive_rate": 0.007894736842105263,
-        "support_malicious": 386,
-        "support_benign": 380
+        "precision": 0.939695945945946,
+        "recall": 0.8580903902514269,
+        "f1": 0.8970410384584374,
+        "false_positive_rate": 0.032507739938080496,
+        "support_malicious": 6483,
+        "support_benign": 10982
       }
     },
     "tfidf_linear_svm_calibrated": {
       "artifact": "C:/Users/TARANJIT SINGH/Desktop/Major_Project_1/security_engine/ml_engine/artifacts/tfidf_linear_svm_calibrated.joblib",
       "val_metrics": {
-        "precision": 0.9842931937172775,
-        "recall": 0.9740932642487047,
-        "f1": 0.9791666666666667,
-        "false_positive_rate": 0.015789473684210527,
-        "support_malicious": 386,
-        "support_benign": 380
-      }
+        "precision": 0.9360242501595405,
+        "recall": 0.9049822612987815,
+        "f1": 0.9202415496823777,
+        "false_positive_rate": 0.036514296120925153,
+        "support_malicious": 6483,
+        "support_benign": 10982
+      },
+      "fingerprint_sha256": "d2f6da042319201287d045461727929bf1dd80bc8583ffd41d5316a2432cdbcf"
     }
+  },
+  "production_svm": {
+    "artifact": "tfidf_linear_svm_calibrated.joblib",
+    "fingerprint_sha256": "d2f6da042319201287d045461727929bf1dd80bc8583ffd41d5316a2432cdbcf",
+    "model_key": "tfidf_linear_svm_calibrated"
   }
 }

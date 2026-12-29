@@ -1,13 +1,15 @@
 {
-  "version": 1,
+  "version": 2,
   "tuned_on": "research/data/val.csv",
+  "ml_artifact": "tfidf_linear_svm_calibrated.joblib",
+  "ml_artifact_fingerprint_sha256": "d2f6da042319201287d045461727929bf1dd80bc8583ffd41d5316a2432cdbcf",
   "hybrid_strategy": "weighted",
   "rules_weight": 0.4,
   "ml_weight": 0.6,
-  "weighted_flag_min": 17.511,
-  "weighted_block_min": 18.7556,
+  "weighted_flag_min": 77.7172,
+  "weighted_block_min": 77.7172,
   "rules_high_min": 80.0,
   "rules_moderate_min": 55.0,
-  "ml_high_min": 0.3126,
-  "ml_moderate_min": 0.0499
+  "ml_high_min": 0.6687,
+  "ml_moderate_min": 0.0095
 }

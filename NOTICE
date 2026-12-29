@@ -25,6 +25,20 @@ InjecAgent
   URL: https://github.com/uiuc-kang-lab/InjecAgent
   License: MIT License
 
+Additional datasets in the current SVM train/val build (see research/data/manifest.json)
+  ai-mitra/prompt-injection-dataset — MIT
+  neuralchemy/Prompt-injection-dataset (core config) — Apache-2.0
+  yanismiraoui/prompt_injections_v2 — Apache-2.0
+  reshabhs/SPML_Chatbot_Prompt_Injection — MIT
+  Lakera/gandalf_ignore_instructions — MIT
+  Lakera/gandalf_summarization — MIT
+  dmilush/shieldlm-prompt-injection (permissive upstream rows only) — MIT curation
+  alespalla/chatbot_instruction_prompts — Apache-2.0
+  S-Labs/prompt-injection-dataset — MIT
+  agentshield/synthetic_attacks_v2 and agentshield/synthetic_benign_v2 — Apache-2.0 (project-authored)
+
+HackAPrompt (hackaprompt/hackaprompt-dataset) is omitted when the Hub gate blocks download.
+
 Research-only models (not included in the 0.1.0 Windows installer)
 ------------------------------------------------------------------
 

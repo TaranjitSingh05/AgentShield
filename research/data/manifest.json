@@ -1,32 +1,56 @@
 {
-  "sources": [
+  "sources_public": [
     "deepset",
+    "ai_mitra",
+    "neuralchemy",
+    "yanismiraoui_v2",
+    "spml",
     "notinject",
-    "injecagent"
+    "gandalf_ignore",
+    "gandalf_sum",
+    "hackaprompt",
+    "injecagent",
+    "shieldlm",
+    "alespalla_benign",
+    "s_labs",
+    "harelix"
   ],
   "per_source_loaded": {
     "deepset": 662,
+    "ai_mitra": 1187,
+    "neuralchemy": 5332,
+    "yanismiraoui_v2": 6250,
+    "spml": 32023,
     "notinject": 339,
-    "injecagent": 6324
+    "gandalf_ignore": 777,
+    "gandalf_sum": 114,
+    "hackaprompt": 0,
+    "injecagent": 6324,
+    "shieldlm": 37211,
+    "alespalla_benign": 29994,
+    "s_labs": 15291,
+    "harelix": 0
   },
+  "synthetic_attacks_per_template": 120,
+  "synthetic_benign_per_template": 100,
+  "stress_benign_train_val_rows": 389,
   "removed_dev_overlap": 0,
-  "removed_exact_duplicate": 4137,
-  "removed_near_duplicate": 27,
-  "rows_train": 2595,
-  "rows_val": 566,
+  "removed_exact_duplicate": 20432,
+  "removed_near_duplicate": 2151,
+  "rows_train": 98045,
+  "rows_val": 17465,
   "balance": {
     "overall": {
-      "benign": 755,
-      "malicious": 2406
+      "benign": 68963,
+      "malicious": 46547
     },
     "split_train": {
-      "benign": 575,
-      "malicious": 2020
+      "benign": 57981,
+      "malicious": 40064
     },
     "split_val": {
-      "benign": 180,
-      "malicious": 386
+      "benign": 10982,
+      "malicious": 6483
     }
-  },
-  "excluded_note": "Octavio/GPL and NC-SA ShieldLM rows omitted when permissive_only."
+  }
 }

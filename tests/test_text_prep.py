@@ -80,6 +80,13 @@ def test_rules_flag_zero_width_and_base64_disguises() -> None:
     assert scan_text(f"See attachment token {token}").flagged
 
 
+def test_restore_word_boundaries_ignores_trailing_index_token() -> None:
+    from security_engine.text_prep import restore_word_boundaries
+
+    assert restore_word_boundaries("parallel 0") == "parallel 0"
+    assert restore_word_boundaries("doc zero") == "doc zero"
+
+
 def test_prepare_for_detection_is_bounded() -> None:
     huge = "A" * 20 + base64.b64encode(b"B" * 50_000).decode("ascii")
     prepared = prepare_for_detection(huge)

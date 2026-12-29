@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from security_engine.ml_engine.artifact_identity import ensure_production_svm_fingerprint_in_meta
 from security_engine.ml_engine.classifier import load_classifier
 from security_engine.rule_engine.scanner import clear_pattern_cache
 from security_engine.scanner import (
@@ -32,6 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     clear_pattern_cache()
+    artifact_fingerprint = ensure_production_svm_fingerprint_in_meta(DEFAULT_ML_ARTIFACT)
     classifier = load_classifier(DEFAULT_ML_ARTIFACT)
     strategy, thresholds, candidates = select_hybrid_operating_point(
         args.val,
@@ -43,9 +45,13 @@ def main(argv: list[str] | None = None) -> int:
         args.thresholds,
         tuned_on=str(args.val.relative_to(ROOT).as_posix()),
         hybrid_strategy=strategy,
+        ml_artifact_fingerprint_sha256=artifact_fingerprint,
     )
 
+    payload_fingerprint = artifact_fingerprint
+
     payload = {
+        "ml_artifact_fingerprint_sha256": payload_fingerprint,
         "chosen_strategy": strategy.value,
         "max_benign_fpr_cap": args.max_benign_fpr,
         "candidates": [m.as_dict() for m in candidates],

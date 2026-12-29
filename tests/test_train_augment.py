@@ -18,9 +18,9 @@ def test_augment_uses_only_provided_training_rows() -> None:
     out_texts, out_labels = augment_training_rows(texts, labels)
     assert len(out_texts) > len(texts)
     assert out_labels.count("malicious") > 1
-    assert out_labels.count("benign") > 1
+    assert out_labels.count("benign") == 1
     assert disguise_zero_width(texts[0]) in out_texts
-    assert disguise_base64(texts[1][:1200]) in out_texts
+    assert disguise_base64(texts[0][:1200]) in out_texts
 
 
 def test_training_path_guard_rejects_heldout_and_stress(tmp_path: Path) -> None:

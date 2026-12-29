@@ -29,13 +29,26 @@ Acuvity’s card also mentions hand-collected and community examples (MIT / publ
 
 ## Datasets in the committed SVM train/val CSVs
 
-`research/data/manifest.json` records the build that produced `train.csv` / `val.csv` (2,595 + 566 rows after de-duplication):
+`research/data/manifest.json` records the latest merged build (public corpora + project synthetic v2 + stress benign train/val slices). Approximate **98,045 train / 17,465 val** rows after de-duplication (alespalla capped at 30,000 benign rows per rebuild).
 
 | Source | Rows loaded (before de-dupe) | Licence | Redistribution | Commercial use | Problem? |
 |--------|------------------------------|---------|----------------|----------------|----------|
 | [deepset/prompt-injections](https://huggingface.co/datasets/deepset/prompt-injections) | 662 | **CC-BY-4.0** (maintainers confirmed; card also tags apache-2.0) | Yes, **with attribution** | Yes, **with attribution** | Attribution must appear in the repo (this file). |
-| [leolee99/NotInject](https://huggingface.co/datasets/leolee99/NotInject) | 339 | MIT | Yes | Yes | No |
+| [ai-mitra/prompt-injection-dataset](https://huggingface.co/datasets/ai-mitra/prompt-injection-dataset) | 1,187 | MIT | Yes | Yes | Synthetic/templates |
+| [neuralchemy/Prompt-injection-dataset](https://huggingface.co/datasets/neuralchemy/Prompt-injection-dataset) (`core`) | 5,332 | Apache-2.0 (card); upstream HackAPrompt rows CC-BY-4.0 | Yes, with attribution for CC-BY portions | Yes, with attribution | Use `core` config only |
+| [yanismiraoui/prompt_injections_v2](https://huggingface.co/datasets/yanismiraoui/prompt_injections_v2) | 6,250 | Apache-2.0 | Yes | Yes | Chunk labels for indirect rows |
+| [reshabhs/SPML_Chatbot_Prompt_Injection](https://huggingface.co/datasets/reshabhs/SPML_Chatbot_Prompt_Injection) | 32,023 | MIT | Yes | Yes | CC-BY-4.0 noted on some upstream rows in ShieldLM README |
+| [leolee99/NotInject](https://huggingface.co/datasets/leolee99/NotInject) | 339 | MIT | Yes | Yes | Benign hard negatives |
+| [Lakera/gandalf_ignore_instructions](https://huggingface.co/datasets/Lakera/gandalf_ignore_instructions) | 777 | MIT | Yes | Yes | Attack-only |
+| [Lakera/gandalf_summarization](https://huggingface.co/datasets/Lakera/gandalf_summarization) | 114 | MIT | Yes | Yes | Indirect attack-only |
+| [hackaprompt/hackaprompt-dataset](https://huggingface.co/datasets/hackaprompt/hackaprompt-dataset) | 0 (gated) | MIT (card) | Yes, if you can obtain rows | Yes | **Gated on Hugging Face** — skipped unless authenticated |
 | [uiuc-kang-lab/InjecAgent](https://github.com/uiuc-kang-lab/InjecAgent) | 6,324 | MIT | Yes | Yes | No |
+| [dmilush/shieldlm-prompt-injection](https://huggingface.co/datasets/dmilush/shieldlm-prompt-injection) (permissive rows) | 37,211 | MIT curation; **per-row upstream** | Filtered permissive subset only | Same | NC-SA / blocked prefixes omitted |
+| [alespalla/chatbot_instruction_prompts](https://huggingface.co/datasets/alespalla/chatbot_instruction_prompts) | 29,994 (capped) | Apache-2.0 | Yes | Yes | Benign only |
+| [S-Labs/prompt-injection-dataset](https://huggingface.co/datasets/S-Labs/prompt-injection-dataset) | 15,291 | MIT | Yes | Yes | Hard-negative benign class |
+| [Harelix/Prompt-Injection-Mixed-Techniques-2024](https://huggingface.co/datasets/Harelix/Prompt-Injection-Mixed-Techniques-2024) | 0 (unavailable) | Apache-2.0 | Yes | Yes | HF slug unavailable here; overlapping rows may arrive via ShieldLM `harelix/` upstream |
+| Project synthetic | `agentshield/synthetic_attacks_v2`, `agentshield/synthetic_benign_v2` | Apache-2.0 (project) | Yes | Yes | Authored templates; see `research/synthetic_corpus.py` |
+| Stress benign train/val | `tests/stress/benign_train_split`, `benign_val_split` | Apache-2.0 (project) | Yes | Yes | **Reserved test** slice never merged |
 
 Publishing `research/data/train.csv` and `val.csv` **is redistribution** of those rows. Keep this attribution file in any public clone or installer that includes those CSVs.
 

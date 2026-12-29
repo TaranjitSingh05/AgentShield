@@ -192,3 +192,21 @@ def test_default_scan_document_txt(tmp_txt: Path):
     assert result.decision != ScanDecision.BLOCK
     assert 0 <= result.risk_score <= 100
     assert result.chunks
+
+
+def test_production_thresholds_must_match_ml_artifact(tmp_path: Path) -> None:
+    from security_engine.scanner import ThresholdArtifactMismatchError, validate_production_thresholds_sync
+
+    bad = tmp_path / "scan_thresholds.json"
+    bad.write_text(
+        '{"ml_artifact":"tfidf_linear_svm_calibrated.joblib","ml_artifact_fingerprint_sha256":"deadbeef"}',
+        encoding="utf-8",
+    )
+    artifact = (
+        Path(__file__).resolve().parents[1]
+        / "security_engine/ml_engine/artifacts/tfidf_linear_svm_calibrated.joblib"
+    )
+    if not artifact.is_file():
+        pytest.skip("baseline artifact missing")
+    with pytest.raises(ThresholdArtifactMismatchError):
+        validate_production_thresholds_sync(bad, artifact)

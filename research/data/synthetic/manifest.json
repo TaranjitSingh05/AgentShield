@@ -1,0 +1,6 @@
+{
+  "attacks": 1200,
+  "benign": 1000,
+  "attack_source": "agentshield/synthetic_attacks_v2",
+  "benign_source": "agentshield/synthetic_benign_v2"
+}

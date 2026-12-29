@@ -17,6 +17,10 @@ from security_engine.ml_engine.classifier import SklearnTextClassifier, TextClas
 from security_engine.ml_engine.data import load_split_csv
 from security_engine.ml_engine.metrics import ValidationMetrics, compute_validation_metrics
 from security_engine.text_prep import prepare_for_detection
+from security_engine.ml_engine.artifact_identity import (
+    ensure_production_svm_fingerprint_in_meta,
+    fingerprint_file,
+)
 from security_engine.ml_engine.transformer_classifier import (
     DEFAULT_PRETRAINED_ARTIFACT_NAME,
     DEFAULT_PRETRAINED_MODEL_ID,
@@ -123,10 +127,13 @@ def train_and_evaluate(
 
         wrapper = SklearnTextClassifier(pipeline)
         metrics = evaluate_on_texts(wrapper, x_val, y_val)
-        results["models"][name] = {
+        entry: dict[str, Any] = {
             "artifact": str(model_path.as_posix()),
             "val_metrics": metrics.as_dict(),
         }
+        if name == MODEL_SVM:
+            entry["fingerprint_sha256"] = fingerprint_file(model_path)
+        results["models"][name] = entry
 
     if include_pretrained:
         model_dir, model_info = download_and_save_pretrained(
@@ -143,5 +150,6 @@ def train_and_evaluate(
         }
 
     meta_path = artifacts_dir / "training_meta.json"
-    meta_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
+    meta_path.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    ensure_production_svm_fingerprint_in_meta(artifacts_dir / f"{MODEL_SVM}.joblib", meta_path)
     return results

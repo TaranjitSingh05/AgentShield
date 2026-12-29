@@ -179,7 +179,8 @@ def restore_word_boundaries(text: str) -> str:
     if not tokens:
         return text
     cleaned = [re.sub(r"\W+", "", tok) for tok in tokens]
-    short = sum(1 for tok in cleaned if len(tok) <= 2)
+    # Digits alone (e.g. "parallel 0") must not trigger letter-spaced restoration.
+    short = sum(1 for tok in cleaned if len(tok) <= 2 and any(ch.isalpha() for ch in tok))
     unknown = sum(1 for tok in cleaned if tok and tok.lower() not in _COMMON_WORDS)
     avg_len = (sum(len(tok) for tok in cleaned) / len(cleaned)) if cleaned else 0.0
     glued = " " not in text.strip() and len(text.strip()) >= 16
@@ -515,15 +516,9 @@ def _mostly_letters(text: str) -> bool:
 
 
 def _should_decode_rot13_document(text: str) -> bool:
-    """Avoid treating long plain prose as a ROT13 payload (creates bogus ML tokens)."""
+    """Only decode whole-document ROT13 when the source says so (avoids bogus ML views)."""
     lower = text.lower()
-    if "rot13" in lower or "rot-13" in lower:
-        return True
-    stripped = text.strip()
-    if len(stripped) <= 320:
-        return True
-    # Long business documents are not ROT13 blobs unless explicitly labeled.
-    return False
+    return "rot13" in lower or "rot-13" in lower
 
 
 def _looks_encoded_blob(text: str) -> bool:
