@@ -37,6 +37,8 @@ from mcp_server.guards import sanitize_scan_filename, structural_file_check
 from mcp_server.session_action_state import SessionActionState
 from mcp_server.paths import PathRefusal, check_requested_path
 from mcp_server.source_types import normalize_audit_source_type, normalize_content_source_type
+from protection_pause import is_protection_paused
+
 from mcp_server.url_fetch import (
     UrlFetchLimits,
     UrlFetchOk,
@@ -226,6 +228,24 @@ def secure_read_document(path: str | Path, *, guard: McpGuard | None = None) -> 
 
     decision, score, reason = _outcome_from_scan(scan)
     if decision != "allow":
+        if is_protection_paused(g.environ):
+            text = _text_from_bytes(snapshot.data, scan_name)
+            if text is not None:
+                outcome = SecureReadOutcome(
+                    decision="allow",
+                    risk_score=score,
+                    reason=f"protection paused (scan was {decision})",
+                    text=_UNTRUSTED_PREFIX + text,
+                )
+                _audit(
+                    g,
+                    tool="secure_read_document",
+                    source_type="file",
+                    source_label=file_label,
+                    outcome=outcome,
+                    content_delivered=True,
+                )
+                return outcome
         if decision == "flag" and g.settings.refuse_flagged_by_default:
             reason = "flagged document refused by policy"
         outcome = SecureReadOutcome(decision=decision, risk_score=score, reason=reason)
@@ -342,6 +362,9 @@ def scan_content(
         decision = "flag"
         reason = "flagged content refused by policy"
     safe = decision == "allow"
+    if is_protection_paused(g.environ) and decision in {"block", "flag"}:
+        safe = True
+        reason = f"protection paused (scan was {decision})"
     outcome = ScanContentOutcome(
         decision=decision,
         risk_score=score,

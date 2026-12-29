@@ -23,4 +23,17 @@ contextBridge.exposeInMainWorld("agentShield", {
   resolveApproval: (payload) => ipcRenderer.invoke("agentshield:resolveApproval", payload),
   saveActionGuard: (actionGuard) => ipcRenderer.invoke("agentshield:saveActionGuard", { actionGuard }),
   getActionGuardDefaults: () => ipcRenderer.invoke("agentshield:getActionGuardDefaults"),
+  getProtectionPause: () => ipcRenderer.invoke("agentshield:getProtectionPause"),
+  setProtectionPause: (preset) => ipcRenderer.invoke("agentshield:setProtectionPause", { preset }),
+  resumeProtection: () => ipcRenderer.invoke("agentshield:resumeProtection"),
+  saveNotificationSettings: (settings) =>
+    ipcRenderer.invoke("agentshield:saveNotificationSettings", settings),
+  setTourComplete: (complete) => ipcRenderer.invoke("agentshield:setTourComplete", { complete }),
+  setLaunchAtLogin: (enabled) => ipcRenderer.invoke("agentshield:setLaunchAtLogin", { enabled }),
+  onProtectionChanged: (listener) => {
+    const channel = "agentshield:protection-changed";
+    const handler = (_event, payload) => listener(payload);
+    ipcRenderer.on(channel, handler);
+    return () => ipcRenderer.removeListener(channel, handler);
+  },
 });

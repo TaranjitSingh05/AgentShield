@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DEFAULT_ACTION_GUARD, mergeUserConfigActionGuard, writeActionGuardPolicyFile } from "./actionGuard.js";
+import { defaultNotificationSettings, mergeNotificationSettings } from "./notificationPolicy.js";
 
 const CONFIG_FILE = "config.json";
 
@@ -14,6 +15,9 @@ export function defaultUserConfig() {
     approvedDirs: [],
     mcpUrlFetchEnabled: false,
     actionGuard: { ...DEFAULT_ACTION_GUARD },
+    notifications: defaultNotificationSettings(),
+    tourComplete: false,
+    launchAtLogin: false,
   };
 }
 
@@ -30,6 +34,9 @@ export function loadUserConfig(userData) {
       approvedDirs: approvedDirs.map((entry) => path.resolve(entry.trim())),
       mcpUrlFetchEnabled: Boolean(raw.mcpUrlFetchEnabled),
       actionGuard: mergeUserConfigActionGuard(raw),
+      notifications: mergeNotificationSettings(raw.notifications),
+      tourComplete: Boolean(raw.tourComplete),
+      launchAtLogin: Boolean(raw.launchAtLogin),
     };
   } catch {
     return defaultUserConfig();
@@ -44,6 +51,9 @@ export function saveUserConfig(userData, config) {
       : [],
     mcpUrlFetchEnabled: Boolean(config.mcpUrlFetchEnabled),
     actionGuard: mergeUserConfigActionGuard(config),
+    notifications: mergeNotificationSettings(config.notifications),
+    tourComplete: Boolean(config.tourComplete),
+    launchAtLogin: Boolean(config.launchAtLogin),
   };
   fs.mkdirSync(userData, { recursive: true });
   fs.writeFileSync(configPath(userData), JSON.stringify(next, null, 2), "utf8");

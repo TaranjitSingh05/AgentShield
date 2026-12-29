@@ -122,6 +122,17 @@ test("home status is attention when the last folder check failed", () => {
   assert.equal(status.caption, "Last folder check failed");
 });
 
+test("home status is paused when protection is paused", () => {
+  const status = homeStatus({
+    health: { status: "ok" },
+    protectionPaused: true,
+    protectionPauseCaption: "Until you turn protection back on",
+    items: [{ kind: "flagged" }],
+  });
+  assert.equal(status.key, "paused");
+  assert.equal(status.title, "Protection paused");
+});
+
 test("home status returns to protected when nothing is unreviewed", () => {
   const status = homeStatus({
     health: { status: "ok" },

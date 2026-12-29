@@ -1,6 +1,6 @@
 import { glossary } from "../domain/explain.js";
 
-export function HelpPanel({ open, onClose }) {
+export function HelpPanel({ open, onClose, onStartTour }) {
   if (!open) return null;
   return (
     <div className="help-overlay">
@@ -22,6 +22,15 @@ export function HelpPanel({ open, onClose }) {
             <p>{item.body}</p>
           </section>
         ))}
+        {onStartTour ? (
+          <section>
+            <h3>Dashboard tour</h3>
+            <p>Walk through the main controls in a few short steps.</p>
+            <button type="button" onClick={() => { onClose(); onStartTour(); }}>
+              Show tour
+            </button>
+          </section>
+        ) : null}
         <section>
           <h3>Words you might see in details</h3>
           <dl className="glossary">

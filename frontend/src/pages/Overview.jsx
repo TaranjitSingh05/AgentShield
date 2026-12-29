@@ -19,6 +19,7 @@ import { OutcomeDonut, SparkChart, ThreatList } from "../components/HomeCharts.j
 import { Icon } from "../components/Icon.jsx";
 import { ProtectionGate } from "../components/ProtectionGate.jsx";
 import { ResultCard } from "../components/ResultCard.jsx";
+import { ProtectionPauseControl } from "../components/ProtectionPauseControl.jsx";
 import { ScanPulse } from "../components/ScanPulse.jsx";
 
 export function Overview() {
@@ -31,6 +32,8 @@ export function Overview() {
   const [scanError, setScanError] = useState(null);
   const [lastResult, setLastResult] = useState(null);
   const [lastPreview, setLastPreview] = useState("");
+  const [pauseSummary, setPauseSummary] = useState(null);
+  const [pauseBusy, setPauseBusy] = useState(false);
   const health = useAsync(() => api.health(), [version, reload]);
   const statsState = useAsync(() => api.stats().then(normalizeStats), [version, reload]);
   const recent = useAsync(hydrateHome, [version, reload]);
@@ -42,8 +45,13 @@ export function Overview() {
     if (!bridge) return undefined;
     let active = true;
     const refresh = () => {
-      bridge.getServiceStatus().then((status) => {
-        if (active) setServices(status);
+      Promise.all([
+        bridge.getServiceStatus(),
+        bridge.getProtectionPause().catch(() => null),
+      ]).then(([servicesStatus, pause]) => {
+        if (!active) return;
+        setServices(servicesStatus);
+        if (pause?.summary) setPauseSummary(pause.summary);
       });
     };
     refresh();
@@ -62,7 +70,31 @@ export function Overview() {
     items: attention.data ? attention.data.items : undefined,
     flaggedCount: watcher.data?.flagged_count,
     quarantineCount: watcher.data?.quarantine_count,
+    protectionPaused: Boolean(pauseSummary?.paused),
+    protectionPauseCaption: pauseSummary?.caption || "",
   });
+
+  async function pauseProtection(preset) {
+    if (!bridge) return;
+    setPauseBusy(true);
+    try {
+      const result = await bridge.setProtectionPause(preset);
+      if (result?.summary) setPauseSummary(result.summary);
+    } finally {
+      setPauseBusy(false);
+    }
+  }
+
+  async function resumeProtection() {
+    if (!bridge) return;
+    setPauseBusy(true);
+    try {
+      const result = await bridge.resumeProtection();
+      if (result?.summary) setPauseSummary(result.summary);
+    } finally {
+      setPauseBusy(false);
+    }
+  }
 
   const actions = actionItems({ services, bridge, items: status.items });
   const stats = statsState.data;
@@ -112,6 +144,14 @@ export function Overview() {
         <p className="lede wide">A quick look at whether you are protected, and what to do next.</p>
       </header>
       <ErrorNote error={health.error} />
+      {bridge ? (
+        <ProtectionPauseControl
+          summary={pauseSummary}
+          busy={pauseBusy}
+          onPause={pauseProtection}
+          onResume={resumeProtection}
+        />
+      ) : null}
       <div className="home-grid">
         <section className={`status-card status-${status.key} home-hero`} aria-live="polite">
           <ProtectionGate state={status.key} />
@@ -123,7 +163,11 @@ export function Overview() {
               <span>{keyLabel}</span>
             </p>
             <p>{status.reason}</p>
-            {status.actionKind === "retry" ? (
+            {status.actionKind === "resume_protection" ? (
+              <button type="button" onClick={resumeProtection} disabled={pauseBusy}>
+                {pauseBusy ? "Turning on…" : status.actionLabel}
+              </button>
+            ) : status.actionKind === "retry" ? (
               <button type="button" onClick={() => setReload((value) => value + 1)}>
                 {status.actionLabel}
               </button>

@@ -26,6 +26,11 @@ export function Settings({ embedded = false }) {
   const [actionGuard, setActionGuard] = useState(null);
   const [actionGuardBusy, setActionGuardBusy] = useState(false);
   const [actionGuardMessage, setActionGuardMessage] = useState("");
+  const [notifications, setNotifications] = useState(null);
+  const [notificationBusy, setNotificationBusy] = useState(false);
+  const [notificationMessage, setNotificationMessage] = useState("");
+  const [launchAtLogin, setLaunchAtLogin] = useState(false);
+  const [launchBusy, setLaunchBusy] = useState(false);
   const bridge = desktopBridge();
 
   useEffect(() => {
@@ -35,6 +40,8 @@ export function Settings({ embedded = false }) {
       if (active) {
         setUrlFetchEnabled(Boolean(state?.mcpUrlFetchEnabled));
         if (state?.actionGuard) setActionGuard(state.actionGuard);
+        if (state?.notifications) setNotifications(state.notifications);
+        setLaunchAtLogin(Boolean(state?.launchAtLogin));
       }
     });
     return () => {
@@ -66,6 +73,36 @@ export function Settings({ embedded = false }) {
       setFormError("Action guard settings could not be saved.");
     } finally {
       setActionGuardBusy(false);
+    }
+  }
+
+  async function saveNotifications(next) {
+    if (!bridge) return;
+    setNotificationBusy(true);
+    setNotificationMessage("");
+    try {
+      const result = await bridge.saveNotificationSettings(next);
+      if (result?.ok) {
+        setNotifications(result.notifications);
+        setNotificationMessage("Notification settings saved.");
+      }
+    } catch {
+      setFormError("Notification settings could not be saved.");
+    } finally {
+      setNotificationBusy(false);
+    }
+  }
+
+  async function toggleLaunchAtLogin(enabled) {
+    if (!bridge) return;
+    setLaunchBusy(true);
+    try {
+      const result = await bridge.setLaunchAtLogin(enabled);
+      if (result?.ok) setLaunchAtLogin(Boolean(result.launchAtLogin));
+    } catch {
+      setFormError("Start with Windows could not be saved.");
+    } finally {
+      setLaunchBusy(false);
     }
   }
 
@@ -322,6 +359,70 @@ export function Settings({ embedded = false }) {
           ) : (
             <p className="muted">Restart Cursor or Claude Desktop after changing this if the MCP guard is already running.</p>
           )}
+        </section>
+      ) : null}
+      {desktop && bridge && notifications ? (
+        <section className="panel">
+          <h2>Desktop notifications</h2>
+          <p className="muted">
+            Notify you when a file is blocked or flagged, when a check fails, or when the action guard needs approval.
+          </p>
+          <label className="confirm-row">
+            <input
+              type="checkbox"
+              checked={Boolean(notifications.hideForAllowed)}
+              disabled={notificationBusy}
+              onChange={(event) => saveNotifications({ ...notifications, hideForAllowed: event.target.checked })}
+            />
+            <span>Don&apos;t show notifications for allowed files</span>
+          </label>
+          <label className="confirm-row">
+            <input
+              type="checkbox"
+              checked={Boolean(notifications.quietHoursEnabled)}
+              disabled={notificationBusy}
+              onChange={(event) =>
+                saveNotifications({ ...notifications, quietHoursEnabled: event.target.checked })
+              }
+            />
+            <span>Quiet hours</span>
+          </label>
+          <div className="form-grid">
+            <label>
+              Quiet from
+              <input
+                type="time"
+                value={notifications.quietStart || "22:00"}
+                disabled={notificationBusy || !notifications.quietHoursEnabled}
+                onChange={(event) => saveNotifications({ ...notifications, quietStart: event.target.value })}
+              />
+            </label>
+            <label>
+              Quiet until
+              <input
+                type="time"
+                value={notifications.quietEnd || "07:00"}
+                disabled={notificationBusy || !notifications.quietHoursEnabled}
+                onChange={(event) => saveNotifications({ ...notifications, quietEnd: event.target.value })}
+              />
+            </label>
+          </div>
+          {notificationMessage ? <p role="status">{notificationMessage}</p> : null}
+        </section>
+      ) : null}
+      {desktop && bridge ? (
+        <section className="panel">
+          <h2>Start with Windows</h2>
+          <p className="muted">Off by default. When on, AgentShield opens when you sign in so the tray icon can show status.</p>
+          <label className="confirm-row">
+            <input
+              type="checkbox"
+              checked={launchAtLogin}
+              disabled={launchBusy}
+              onChange={(event) => toggleLaunchAtLogin(event.target.checked)}
+            />
+            <span>Start AgentShield when I sign in to Windows</span>
+          </label>
         </section>
       ) : null}
       {desktop && bridge ? (

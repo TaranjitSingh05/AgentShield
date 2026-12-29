@@ -13,6 +13,7 @@ import {
   jargonLabel,
   recommendation,
   whatHappened,
+  whatToDoNow,
   whySentences,
 } from "../domain/explain.js";
 import { strategyLabel } from "../domain/labels.js";
@@ -21,6 +22,7 @@ import { asText, formatProbability, formatScore, formatWhen, stringList } from "
 export function ResultCard({ report, preview = "", compact = false }) {
   if (!report) return null;
   const rec = recommendation(report.decision, report.status);
+  const nextStep = whatToDoNow(report.decision, report.status);
   const why = whySentences(report);
   const quotes = evidenceQuotes(report);
   const segments = highlightSegments(preview, quotes);
@@ -81,9 +83,9 @@ export function ResultCard({ report, preview = "", compact = false }) {
       </section>
 
       <section className="recommend" data-tone={tone}>
-        <h3>What you should do now</h3>
-        <p className="recommend-title">{rec.title}</p>
-        <p>{rec.body}</p>
+        <h3>What to do now</h3>
+        <p className="recommend-title">{nextStep.line}</p>
+        <p>{nextStep.detail}</p>
       </section>
 
       <WrongResultButton report={report} />

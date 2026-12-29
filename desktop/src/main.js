@@ -8,7 +8,10 @@ import { chooseStartRoute, shouldResetSetup } from "./cli.js";
 import { launchBackend, stopBackend, pickPort } from "./backendProcess.js";
 import { createDashboardServer } from "./dashboardServer.js";
 import { applyEnvFile, redactLine } from "./envFile.js";
-import { startApprovalNotifications } from "./approvalNotifier.js";
+import { startEventNotifications } from "./eventNotifier.js";
+import { trayStatusFromRuntime } from "./desktopStatus.js";
+import { protectionPauseFilePath, readProtectionPauseFile } from "./protectionPause.js";
+import { createTrayManager } from "./trayManager.js";
 import { registerDesktopIpc } from "./ipc.js";
 import { checkingMcpStatus, evaluateMcpStatus } from "./mcpStatus.js";
 import {
@@ -43,7 +46,9 @@ let mainWindow = null;
 let shuttingDown = false;
 let serviceStatus = initialServiceStatus();
 let runtime = null;
-let stopApprovalNotifications = null;
+let stopEventNotifications = null;
+let trayManager = null;
+let pauseWatcher = null;
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -95,6 +100,10 @@ async function start() {
     resetUserSetup(userData, { keepApprovedDirs: true });
   }
   const userConfig = loadUserConfig(userData);
+  process.env.AGENTSHIELD_PROTECTION_PAUSE_FILE = protectionPauseFilePath(userData);
+  if (userConfig.launchAtLogin && (app.isPackaged || process.platform === "win32")) {
+    app.setLoginItemSettings({ openAtLogin: true, path: process.execPath, args: [] });
+  }
   const dashDir = dashboardDirectory({
     isPackaged,
     resourcesPath: process.resourcesPath,
@@ -151,9 +160,37 @@ async function start() {
   mainWindow = new BrowserWindow(browserWindowOptions(preloadPath));
   const origin = new URL(address.url).origin;
   lockNavigation(mainWindow.webContents, origin);
+  function refreshDesktopChrome() {
+    const status = trayStatusFromRuntime({ userData, serviceStatus });
+    trayManager?.update(status);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("agentshield:protection-changed", readProtectionPauseFile(userData));
+    }
+  }
+
+  trayManager = createTrayManager({
+    onOpenDashboard: () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    },
+    onQuit: () => app.quit(),
+    getStatus: () => trayStatusFromRuntime({ userData, serviceStatus }),
+  });
+  refreshDesktopChrome();
+
+  if (pauseWatcher) clearInterval(pauseWatcher);
+  pauseWatcher = setInterval(() => {
+    const before = readProtectionPauseFile(userData);
+    const after = readProtectionPauseFile(userData);
+    if (before.paused && !after.paused) refreshDesktopChrome();
+  }, 15_000);
+
   registerDesktopIpc({
     userData,
     mainWindow,
+    onProtectionChanged: refreshDesktopChrome,
     pythonPath,
     projectRoot,
     apiPort,
@@ -187,12 +224,15 @@ async function start() {
   const startRoute = chooseStartRoute(userConfig);
   const dashBase = address.url.replace(/\/$/, "");
   await mainWindow.loadURL(`${dashBase}/${startRoute}`);
-  if (stopApprovalNotifications) stopApprovalNotifications();
-  stopApprovalNotifications = startApprovalNotifications({
+  if (stopEventNotifications) stopEventNotifications();
+  stopEventNotifications = startEventNotifications({
     userData,
     mainWindow,
     dashboardOrigin: new URL(dashBase).origin,
+    getNotificationSettings: () => loadUserConfig(userData).notifications,
+    auditLogPath: path.join(userData, "logs", "mcp_audit.log"),
   });
+  refreshDesktopChrome();
 }
 
 async function startBackend() {
@@ -274,10 +314,16 @@ function sameOrigin(url, origin) {
 }
 
 async function shutdown() {
-  if (stopApprovalNotifications) {
-    stopApprovalNotifications();
-    stopApprovalNotifications = null;
+  if (stopEventNotifications) {
+    stopEventNotifications();
+    stopEventNotifications = null;
   }
+  if (pauseWatcher) {
+    clearInterval(pauseWatcher);
+    pauseWatcher = null;
+  }
+  trayManager?.destroy();
+  trayManager = null;
   serviceStatus = markStopped("backend", markStopped("mcp", serviceStatus));
   const apiChild = backend;
   backend = null;

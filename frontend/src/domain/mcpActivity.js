@@ -53,3 +53,26 @@ export function mcpActivitySummary(row) {
   }
   return `${heading}: ${label}`;
 }
+
+export function mcpWhatToDoNow(row) {
+  const decision = String(row?.decision || "").toLowerCase();
+  const tool = String(row?.tool || "").toLowerCase();
+  if (tool === "check_action") {
+    if (decision === "pending") return "Open Approvals and choose Allow once, Deny, or Always deny.";
+    if (decision === "deny" || decision === "refused") return "Do not run this step until you have reviewed the session.";
+    return "No action needed for this guard step.";
+  }
+  if (decision === "block" || decision === "refused") {
+    return "Do not let your assistant use this content until a person you trust has reviewed it.";
+  }
+  if (decision === "flag") {
+    return "Read the flagged item yourself before you let an assistant use it.";
+  }
+  if (decision === "failed") {
+    return "Treat this as unsafe to send to an assistant until the check succeeds.";
+  }
+  if (decision === "allow" || decision === "ok") {
+    return "Safe to use as far as AgentShield can tell. Detection is not guaranteed.";
+  }
+  return "Review this check before sending content to an assistant.";
+}

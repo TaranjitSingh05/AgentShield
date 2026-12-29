@@ -32,6 +32,11 @@ export function decisionHeading(decision, status) {
   return "Checked";
 }
 
+export function whatToDoNow(decision, status) {
+  const rec = recommendation(decision, status);
+  return { line: rec.title, detail: rec.body };
+}
+
 export function recommendation(decision, status) {
   if (status === "failed") {
     return {
@@ -203,7 +208,31 @@ export function attentionCaption(items) {
   return list.length === 1 ? "1 item to review" : `${list.length} items to review`;
 }
 
-export function homeStatus({ health, healthError, services, watcher, items, flaggedCount, quarantineCount }) {
+export function homeStatus({
+  health,
+  healthError,
+  services,
+  watcher,
+  items,
+  flaggedCount,
+  quarantineCount,
+  protectionPaused = false,
+  protectionPauseCaption = "",
+}) {
+  if (protectionPaused) {
+    const caption =
+      protectionPauseCaption ||
+      "Scans still run, but block, flag, and hold actions are not enforced until you turn protection back on.";
+    return {
+      key: "paused",
+      title: "Protection paused",
+      caption: "Checkpoint is off",
+      reason: caption,
+      actionLabel: "Turn protection on",
+      actionKind: "resume_protection",
+      items: [],
+    };
+  }
   const backend = services && services.backend;
   const backendDown =
     Boolean(backend) && !["running", "ready"].includes(normalize(backend.status));

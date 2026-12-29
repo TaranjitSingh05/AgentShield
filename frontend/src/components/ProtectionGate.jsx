@@ -1,5 +1,10 @@
 export function ProtectionGate({ state = "protected" }) {
-  const tone = state === "attention" || state === "stopped" ? state : "protected";
+  const tone =
+    state === "paused"
+      ? "paused"
+      : state === "attention" || state === "stopped"
+        ? state
+        : "protected";
   return (
     <div className={`gate-visual gate-${tone}`} aria-hidden="true">
       <svg viewBox="0 0 180 180" className="gate-svg">

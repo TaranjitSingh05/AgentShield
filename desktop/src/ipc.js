@@ -1,4 +1,4 @@
-import { ipcMain, dialog } from "electron";
+import { app, ipcMain, dialog } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { backupConfigFile, writeConfigFile } from "./configWriter.js";
@@ -18,17 +18,85 @@ import {
 } from "./claudeCodeHooks.js";
 import { listPendingApprovals, resolveApproval } from "./approvals.js";
 import { DEFAULT_ACTION_GUARD, mergeUserConfigActionGuard } from "./actionGuard.js";
+import {
+  pauseUntilForPreset,
+  protectionPauseSummary,
+  readProtectionPauseFile,
+  writeProtectionPauseFile,
+} from "./protectionPause.js";
+import { mergeNotificationSettings } from "./notificationPolicy.js";
 import { loadUserConfig, resetUserSetup, saveUserConfig } from "./userConfig.js";
 
 export function registerDesktopIpc(ctx) {
   ipcMain.handle("agentshield:getSetupState", () => {
     const config = loadUserConfig(ctx.userData);
+    const pause = readProtectionPauseFile(ctx.userData);
     return {
       setupComplete: config.setupComplete,
       approvedDirs: config.approvedDirs,
       mcpUrlFetchEnabled: Boolean(config.mcpUrlFetchEnabled),
       actionGuard: config.actionGuard,
+      notifications: config.notifications,
+      tourComplete: config.tourComplete,
+      launchAtLogin: config.launchAtLogin,
+      protectionPause: pause,
+      protectionPauseSummary: protectionPauseSummary(pause),
     };
+  });
+
+  ipcMain.handle("agentshield:getProtectionPause", () => {
+    const pause = readProtectionPauseFile(ctx.userData);
+    return { ok: true, pause, summary: protectionPauseSummary(pause) };
+  });
+
+  ipcMain.handle("agentshield:setProtectionPause", (_event, payload) => {
+    const preset = String(payload?.preset || "").trim();
+    if (!preset) return { ok: false, error: "preset is required (15m, 1h, manual)." };
+    const until = pauseUntilForPreset(preset);
+    writeProtectionPauseFile(ctx.userData, {
+      paused: true,
+      until,
+      note: preset,
+    });
+    ctx.onProtectionChanged?.();
+    const pause = readProtectionPauseFile(ctx.userData);
+    return { ok: true, pause, summary: protectionPauseSummary(pause) };
+  });
+
+  ipcMain.handle("agentshield:resumeProtection", () => {
+    writeProtectionPauseFile(ctx.userData, { paused: false, until: null });
+    ctx.onProtectionChanged?.();
+    const pause = readProtectionPauseFile(ctx.userData);
+    return { ok: true, pause, summary: protectionPauseSummary(pause) };
+  });
+
+  ipcMain.handle("agentshield:saveNotificationSettings", async (_event, settings) => {
+    const current = loadUserConfig(ctx.userData);
+    const saved = saveUserConfig(ctx.userData, {
+      ...current,
+      notifications: mergeNotificationSettings(settings),
+    });
+    return { ok: true, notifications: saved.notifications };
+  });
+
+  ipcMain.handle("agentshield:setTourComplete", (_event, { complete }) => {
+    const current = loadUserConfig(ctx.userData);
+    const saved = saveUserConfig(ctx.userData, { ...current, tourComplete: Boolean(complete) });
+    return { ok: true, tourComplete: saved.tourComplete };
+  });
+
+  ipcMain.handle("agentshield:setLaunchAtLogin", (_event, { enabled }) => {
+    const current = loadUserConfig(ctx.userData);
+    const launchAtLogin = Boolean(enabled);
+    const saved = saveUserConfig(ctx.userData, { ...current, launchAtLogin });
+    if (app.isPackaged || process.platform === "win32") {
+      app.setLoginItemSettings({
+        openAtLogin: launchAtLogin,
+        path: process.execPath,
+        args: [],
+      });
+    }
+    return { ok: true, launchAtLogin: saved.launchAtLogin };
   });
 
   ipcMain.handle("agentshield:saveMcpUrlFetch", async (_event, { enabled }) => {

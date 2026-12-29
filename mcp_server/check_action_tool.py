@@ -23,6 +23,7 @@ from mcp_server.approvals_io import (
     wait_for_decision,
 )
 from mcp_server.session_action_state import SessionActionState
+from protection_pause import is_protection_paused
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,12 @@ def check_action(
     poll_interval_sec: float = 0.25,
 ) -> CheckActionOutcome:
     """Evaluate a sensitive action against session taint and policy."""
+
+    env_map = dict(os.environ if environ is None else environ)
+    if is_protection_paused(env_map):
+        outcome = CheckActionOutcome(allowed=True, decision="allow", reason="protection paused")
+        audit_fn(tool="check_action", action_type=str(action_type)[:64], target=target, outcome=outcome)
+        return outcome
 
     normalized = normalize_action_type(action_type)
     if normalized is None:

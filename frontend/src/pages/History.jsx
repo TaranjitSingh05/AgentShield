@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { api } from "../domain/api.js";
 import { desktopBridge } from "../domain/desktop.js";
 import { activityDetail } from "../domain/explain.js";
-import { mcpActivitySummary, mcpSourceHeading } from "../domain/mcpActivity.js";
+import { mcpActivitySummary, mcpSourceHeading, mcpWhatToDoNow } from "../domain/mcpActivity.js";
+import { mcpRowAsShareDetail } from "../domain/mcpShare.js";
 import { asText, formatWhen, normalizeList } from "../domain/view.js";
 import { useAsync } from "../hooks/useAsync.js";
 import { useSessionVersion } from "../hooks/useSessionVersion.js";
@@ -118,6 +119,10 @@ export function History() {
                 <span className="timeline-copy">
                   <span className="muted">{mcpSourceHeading(row.sourceType)}</span>
                   <strong>{mcpActivitySummary(row)}</strong>
+                  <span className="muted mcp-next-step">
+                    <strong>What to do now:</strong> {mcpWhatToDoNow(row)}
+                  </span>
+                  <ShareActions detail={mcpRowAsShareDetail(row)} />
                   <span className="muted">{formatWhen(row.timestamp)}</span>
                 </span>
               </li>

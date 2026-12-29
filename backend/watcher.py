@@ -12,6 +12,7 @@ from backend.watch_store import WatchStore
 from security_engine.folder_watch.cycle import WatchSettings, run_watch_tick
 from security_engine.folder_watch.fingerprint import snapshot_file
 from security_engine.folder_watch.quarantine import restore_from_quarantine
+from protection_pause import is_protection_paused
 from security_engine.scanner import DocumentScanResult, ScanStrategy
 
 logger = logging.getLogger("agentshield.watcher")
@@ -185,17 +186,24 @@ class WatcherRuntime:
         else:
             self.watch_store.delete_fingerprint(event.path)
 
-        if event.action == "flag":
-            self.watch_store.upsert_flagged(
-                path=event.path,
-                filename=event.filename,
-                scan_id=record.id,
-                risk_score=result.risk_score,
-            )
-        else:
-            self.watch_store.clear_flagged(event.path)
+        enforcement_off = is_protection_paused()
+        if not enforcement_off:
+            if event.action == "flag":
+                self.watch_store.upsert_flagged(
+                    path=event.path,
+                    filename=event.filename,
+                    scan_id=record.id,
+                    risk_score=result.risk_score,
+                )
+            else:
+                self.watch_store.clear_flagged(event.path)
 
-        if event.action == "quarantine" and event.quarantine_id and event.stored_path:
+        if (
+            not enforcement_off
+            and event.action == "quarantine"
+            and event.quarantine_id
+            and event.stored_path
+        ):
             reason = "scan_failed" if event.status != "ok" else "block"
             self.watch_store.add_quarantine(
                 item_id=event.quarantine_id,

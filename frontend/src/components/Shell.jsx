@@ -5,6 +5,8 @@ import { homeStatus } from "../domain/explain.js";
 import { AttentionPanel } from "./AttentionPanel.jsx";
 import { HelpPanel } from "./HelpPanel.jsx";
 import { Icon } from "./Icon.jsx";
+import { PauseBanner } from "./PauseBanner.jsx";
+import { ProductTour } from "./ProductTour.jsx";
 
 const PRIMARY = [
   { name: "overview", hash: "#/", label: "Home", icon: "home" },
@@ -30,6 +32,10 @@ export function Shell({ route, children }) {
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
+  const [pauseSummary, setPauseSummary] = useState(null);
+  const [pauseBusy, setPauseBusy] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourStep, setTourStep] = useState(0);
   const extra = isDesktopApp() ? DESKTOP : [];
 
   useEffect(() => {
@@ -37,13 +43,16 @@ export function Shell({ route, children }) {
     const bridge = desktopBridge();
     async function refresh() {
       try {
-        const [health, watcher, services, attention] = await Promise.all([
+        const [health, watcher, services, attention, pauseState] = await Promise.all([
           api.health(),
           api.watcherStatus().catch(() => null),
           bridge ? bridge.getServiceStatus().catch(() => null) : Promise.resolve(null),
           api.attention().catch(() => null),
+          bridge ? bridge.getProtectionPause().catch(() => null) : Promise.resolve(null),
         ]);
         if (!active) return;
+        const pause = pauseState?.summary;
+        if (pause) setPauseSummary(pause);
         setStatus(
           homeStatus({
             health,
@@ -53,6 +62,8 @@ export function Shell({ route, children }) {
             items: attention ? attention.items : undefined,
             flaggedCount: watcher?.flagged_count,
             quarantineCount: watcher?.quarantine_count,
+            protectionPaused: Boolean(pause?.paused),
+            protectionPauseCaption: pause?.caption || "",
           }),
         );
       } catch (error) {
@@ -70,11 +81,59 @@ export function Shell({ route, children }) {
     }
     refresh();
     const timer = window.setInterval(refresh, 8000);
+    const offPause =
+      bridge?.onProtectionChanged?.(() => {
+        bridge.getProtectionPause().then((payload) => {
+          if (!active) return;
+          if (payload?.summary) setPauseSummary(payload.summary);
+        });
+      }) || (() => {});
     return () => {
       active = false;
       window.clearInterval(timer);
+      offPause();
     };
   }, [route.name, busy]);
+
+  useEffect(() => {
+    const bridge = desktopBridge();
+    if (!bridge) return undefined;
+    let active = true;
+    bridge.getSetupState().then((state) => {
+      if (!active) return;
+      if (state?.protectionPauseSummary) setPauseSummary(state.protectionPauseSummary);
+      if (state?.setupComplete && state.tourComplete !== true) {
+        setTourOpen(true);
+        setTourStep(0);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function resumeProtection() {
+    const bridge = desktopBridge();
+    if (!bridge) return;
+    setPauseBusy(true);
+    try {
+      const result = await bridge.resumeProtection();
+      if (result?.summary) setPauseSummary(result.summary);
+    } finally {
+      setPauseBusy(false);
+    }
+  }
+
+  async function finishTour() {
+    setTourOpen(false);
+    const bridge = desktopBridge();
+    if (bridge) await bridge.setTourComplete(true).catch(() => {});
+  }
+
+  function startTour() {
+    setTourStep(0);
+    setTourOpen(true);
+  }
 
   async function reviewItem(kind, id, action) {
     setBusy(true);
@@ -112,8 +171,10 @@ export function Shell({ route, children }) {
     });
   }
 
+  const shellPaused = Boolean(pauseSummary?.paused) || status?.key === "paused";
+
   return (
-    <div className="shell">
+    <div className={shellPaused ? "shell shell-paused" : "shell"}>
       <a className="skip" href="#main">
         Skip to content
       </a>
@@ -144,6 +205,7 @@ export function Shell({ route, children }) {
             <button
               type="button"
               className={`nav-status nav-status-${status.key}`}
+              data-tour="status"
               onClick={() => setAttentionOpen(true)}
               aria-haspopup="dialog"
               aria-expanded={attentionOpen}
@@ -166,18 +228,26 @@ export function Shell({ route, children }) {
           {MORE.map((link) => (
             <NavLink key={link.name} link={link} route={route} />
           ))}
-          <button type="button" className="nav-help" onClick={() => setHelpOpen(true)}>
+          <button type="button" className="nav-help" data-tour="nav-help" onClick={() => setHelpOpen(true)}>
             <Icon name="help" />
             Help
           </button>
         </div>
       </nav>
       <main id="main">
+        <PauseBanner summary={pauseSummary} busy={pauseBusy} onResume={resumeProtection} />
         <div className="page-enter" key={`${route.name}:${route.id || ""}:${route.section || ""}`}>
           {children}
         </div>
       </main>
-      <HelpPanel open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <HelpPanel open={helpOpen} onClose={() => setHelpOpen(false)} onStartTour={startTour} />
+      <ProductTour
+        active={tourOpen}
+        stepIndex={tourStep}
+        onStep={setTourStep}
+        onSkip={finishTour}
+        onFinish={finishTour}
+      />
       <AttentionPanel
         open={attentionOpen}
         status={status}
@@ -195,8 +265,10 @@ function NavLink({ link, route }) {
   const current =
     route.name === link.name ||
     (link.name === "advanced" && ["research", "settings"].includes(route.name));
+  const tourId =
+    link.name === "scan" ? "nav-scan" : link.name === "history" ? "nav-activity" : undefined;
   return (
-    <a href={link.hash} aria-current={current ? "page" : undefined}>
+    <a href={link.hash} aria-current={current ? "page" : undefined} data-tour={tourId}>
       <Icon name={link.icon} />
       {link.label}
     </a>

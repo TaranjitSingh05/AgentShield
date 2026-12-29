@@ -5,6 +5,7 @@ import {
   policyFilePath,
   writeActionGuardPolicyFile,
 } from "./actionGuard.js";
+import { protectionPauseFilePath } from "./protectionPause.js";
 
 export function buildGuardEnv({ baseEnv, userConfig, userData }) {
   const approvedDirs = Array.isArray(userConfig.approvedDirs) ? userConfig.approvedDirs : [];
@@ -19,5 +20,6 @@ export function buildGuardEnv({ baseEnv, userConfig, userData }) {
     AGENTSHIELD_ACTION_APPROVALS_FILE: approvalsFilePath(userData),
     AGENTSHIELD_ACTION_DENYLIST_FILE: denylistFilePath(userData),
     AGENTSHIELD_HOOK_STATE_DIR: path.join(userData, "hook_state"),
+    AGENTSHIELD_PROTECTION_PAUSE_FILE: protectionPauseFilePath(userData),
   };
 }
