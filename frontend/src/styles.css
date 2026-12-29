@@ -942,6 +942,15 @@ ul { margin: 8px 0; padding-left: 1.2rem; }
 .subnav a[aria-current="page"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
 .card-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.connect-tools-grid { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.connect-tool-card.connect-tool-connected { box-shadow: inset 4px 0 0 var(--allow), var(--shadow-soft); }
+.connect-tool-card.connect-tool-needs_restart { box-shadow: inset 4px 0 0 var(--flag), var(--shadow-soft); }
+.connect-tool-card.connect-tool-not_connected { box-shadow: inset 4px 0 0 color-mix(in srgb, var(--muted) 80%, var(--flag)), var(--shadow-soft); }
+.connect-tool-card.connect-tool-not_installed { opacity: 0.92; }
+.connect-bypass { margin: 10px 0; font-size: 0.95rem; }
+.connect-bypass summary { cursor: pointer; font-weight: 600; }
+.doc-links { margin: 8px 0 0; padding-left: 1.2rem; }
+.doc-links a { color: var(--link); }
 .choice-card {
   display: block;
   padding: 18px;

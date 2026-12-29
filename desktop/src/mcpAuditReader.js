@@ -70,15 +70,44 @@ export function readMcpAuditTail(auditLogPath, { limit = MAX_RECENT } = {}) {
   }
 }
 
-export function readLastSessionStart(sessionLogPath) {
-  if (!sessionLogPath || !fs.existsSync(sessionLogPath)) return null;
+export function parseSessionLogLine(line) {
+  const trimmed = String(line || "").trim();
+  if (!trimmed) return null;
+  const parts = trimmed.split("\t");
+  const timestamp = parts[0].trim();
+  const clientId = parts.length > 1 ? parts[1].trim() : "";
+  return { timestamp, clientId };
+}
+
+export function readSessionLogEntries(sessionLogPath) {
+  if (!sessionLogPath || !fs.existsSync(sessionLogPath)) return [];
   try {
     const text = fs.readFileSync(sessionLogPath, "utf8");
-    const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-    return lines.length ? lines[lines.length - 1] : null;
+    return text
+      .split(/\r?\n/)
+      .map((line) => parseSessionLogLine(line))
+      .filter(Boolean);
   } catch {
-    return null;
+    return [];
   }
+}
+
+export function readLastSessionStart(sessionLogPath) {
+  const entries = readSessionLogEntries(sessionLogPath);
+  if (!entries.length) return null;
+  return entries[entries.length - 1].timestamp;
+}
+
+export function readLastSeenByClient(sessionLogPath) {
+  const byClient = {};
+  for (const entry of readSessionLogEntries(sessionLogPath)) {
+    const key = entry.clientId || "_unknown";
+    const previous = byClient[key];
+    if (!previous || entry.timestamp >= previous) {
+      byClient[key] = entry.timestamp;
+    }
+  }
+  return byClient;
 }
 
 export function readLastMcpActivity({ auditLogPath, sessionLogPath }) {

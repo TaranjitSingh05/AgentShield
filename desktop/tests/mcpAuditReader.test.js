@@ -6,6 +6,7 @@ import test from "node:test";
 import {
   parseMcpAuditLines,
   readLastMcpActivity,
+  readLastSeenByClient,
   readLastSessionStart,
 } from "../src/mcpAuditReader.js";
 
@@ -30,4 +31,17 @@ test("readLastMcpActivity picks latest session or audit timestamp", () => {
   assert.equal(activity.lastConnectedAt, "2026-01-02T00:00:00Z");
   assert.equal(activity.recentScans.length, 1);
   assert.equal(readLastSessionStart(session), "2026-01-02T00:00:00Z");
+});
+
+test("readLastSeenByClient groups session log lines by client id", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agentshield-session-"));
+  const session = path.join(dir, "session.log");
+  fs.writeFileSync(
+    session,
+    ["2026-01-01T00:00:00Z\tcursor", "2026-01-02T00:00:00Z\tclaude_desktop"].join("\n"),
+    "utf8",
+  );
+  const map = readLastSeenByClient(session);
+  assert.equal(map.cursor, "2026-01-01T00:00:00Z");
+  assert.equal(map.claude_desktop, "2026-01-02T00:00:00Z");
 });

@@ -7,6 +7,9 @@ import {
   claudeDesktopConfigPath,
   cursorMcpConfigPath,
   mergeToolConfig,
+  removeAgentshieldFromConfig,
+  serverEntriesMatch,
+  withMcpClientId,
 } from "../src/toolConfigs.js";
 
 test("tool config paths and merge keep absolute python and project paths", () => {
@@ -39,4 +42,25 @@ test("tool config paths and merge keep absolute python and project paths", () =>
   const doc = JSON.parse(merged);
   assert.ok(doc.mcpServers.other);
   assert.ok(doc.mcpServers.agentshield);
+});
+
+test("withMcpClientId and removeAgentshieldFromConfig", () => {
+  const withId = withMcpClientId({ A: "1" }, "cursor");
+  assert.equal(withId.AGENTSHIELD_MCP_CLIENT_ID, "cursor");
+  const merged = mergeToolConfig("{}", {
+    command: "c",
+    args: [],
+    cwd: "C:\\repo",
+    env: withId,
+  });
+  const stripped = removeAgentshieldFromConfig(merged);
+  const doc = JSON.parse(stripped);
+  assert.equal(doc.mcpServers, undefined);
+  assert.equal(
+    serverEntriesMatch(
+      { command: "C:\\a.exe", args: ["-m", "x"], cwd: "C:\\repo", env: {} },
+      { command: "C:\\a.exe", args: ["-m", "x"], cwd: "C:\\repo", env: {} },
+    ),
+    true,
+  );
 });

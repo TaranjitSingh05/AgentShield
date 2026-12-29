@@ -23,8 +23,10 @@ def record_session_start(environ: dict[str, str] | os._Environ[str] | None = Non
     path = session_log_path(environ)
     if path is None:
         return
+    env = os.environ if environ is None else environ
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    line = f"{timestamp}\n"
+    client_id = str(env.get("AGENTSHIELD_MCP_CLIENT_ID", "")).strip()
+    line = f"{timestamp}\t{client_id}\n" if client_id else f"{timestamp}\n"
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         encoded = line.encode("utf-8")
@@ -44,4 +46,7 @@ def read_last_session_start(environ: dict[str, str] | os._Environ[str] | None = 
     except OSError:
         return None
     lines = [line.strip() for line in text.splitlines() if line.strip()]
-    return lines[-1] if lines else None
+    if not lines:
+        return None
+    last = lines[-1]
+    return last.split("\t", 1)[0].strip() or last

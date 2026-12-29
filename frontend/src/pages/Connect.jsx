@@ -1,28 +1,301 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { desktopBridge } from "../domain/desktop.js";
 import { PlainText } from "../components/PlainText.jsx";
 
-const WARNING =
-  "AgentShield protects only what your assistant routes through its MCP tools. Turn off or restrict other file-reading, browser, and shell tools—or the model can skip the document checkpoint. The action guard (check_action) works the same way: a cooperating agent is protected; a hostile or unconfigured agent can bypass it.";
+const STATUS_TONE = {
+  not_installed: "failed",
+  not_connected: "medium",
+  connected: "ok",
+  needs_restart: "flag",
+};
+
+function ErrorBanner({ error }) {
+  if (!error) return null;
+  if (typeof error === "string") {
+    return (
+      <p className="banner" role="alert">
+        {error}
+      </p>
+    );
+  }
+  return (
+    <div className="banner" role="alert">
+      <p>{error.message}</p>
+      {error.fix ? <p className="muted">{error.fix}</p> : null}
+      {error.detail ? <p className="muted">{error.detail}</p> : null}
+    </div>
+  );
+}
+
+function ToolConnectCard({ tool, bridge, busy, setBusy, onRefresh }) {
+  const [preview, setPreview] = useState(null);
+  const [confirm, setConfirm] = useState(false);
+  const [testResult, setTestResult] = useState(null);
+  const [actionError, setActionError] = useState(null);
+  const [notice, setNotice] = useState("");
+
+  const tone = STATUS_TONE[tool.status] || "medium";
+
+  async function openConnect() {
+    setActionError(null);
+    setNotice("");
+    setTestResult(null);
+    setConfirm(false);
+    const result = await bridge.previewAiToolConnect(tool.id);
+    if (!result.ok) {
+      setActionError(result);
+      setPreview(null);
+      return;
+    }
+    setPreview(result);
+  }
+
+  async function applyConnect() {
+    if (!preview || !confirm) return;
+    setBusy(tool.id);
+    setActionError(null);
+    try {
+      const result = await bridge.connectAiTool({ toolId: tool.id, confirmed: true });
+      if (!result.ok) {
+        setActionError(result);
+        return;
+      }
+      setNotice(
+        result.backupPath
+          ? `Config saved. Backup: ${result.backupPath}. ${result.restartHint}`
+          : `${result.message || "Config saved."} ${result.restartHint || ""}`,
+      );
+      setPreview(null);
+      setConfirm(false);
+      await onRefresh();
+    } catch {
+      setActionError({ message: "AgentShield could not update the config file.", fix: "Close the other app and try again." });
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function runDisconnect() {
+    if (!confirm) return;
+    setBusy(`${tool.id}-disconnect`);
+    setActionError(null);
+    try {
+      const result = await bridge.disconnectAiTool({ toolId: tool.id, confirmed: true });
+      if (!result.ok) {
+        setActionError(result);
+        return;
+      }
+      setNotice(
+        result.removed
+          ? `AgentShield was removed. ${result.restartHint || ""}`
+          : "AgentShield was not in that config.",
+      );
+      setPreview(null);
+      setConfirm(false);
+      await onRefresh();
+    } catch {
+      setActionError({ message: "Disconnect could not complete.", fix: "Check file permissions and try again." });
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function runRepair() {
+    setBusy(`${tool.id}-repair`);
+    setActionError(null);
+    try {
+      const result = await bridge.repairAiTool({ toolId: tool.id, confirmed: true });
+      if (!result.ok) {
+        setActionError(result);
+        return;
+      }
+      setNotice(`Repair applied. ${result.restartHint || ""}`);
+      setPreview(null);
+      await onRefresh();
+    } catch {
+      setActionError({ message: "Repair could not complete.", fix: "Use Connect to preview the file, then try Repair again." });
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function runTest() {
+    setBusy(`${tool.id}-test`);
+    setActionError(null);
+    setTestResult(null);
+    try {
+      const result = await bridge.testAiToolConnection(tool.id);
+      setTestResult(result);
+      if (!result.ok) setActionError(result);
+    } catch {
+      setActionError({
+        message: "The connection test could not run.",
+        fix: "Finish setup and ensure the Python runtime shipped with AgentShield is intact.",
+      });
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const connectLabel =
+    tool.id === "claude_code" ? "Connect (install hooks)" : "Connect (add MCP server)";
+  const isBusy = busy === tool.id || busy === `${tool.id}-disconnect` || busy === `${tool.id}-repair` || busy === `${tool.id}-test`;
+
+  return (
+    <article className={`panel connect-tool-card connect-tool-${tool.status}`}>
+      <div className="card-head">
+        <h2>{tool.name}</h2>
+        <span className="badge" data-tone={tone}>
+          {tool.statusLabel}
+        </span>
+      </div>
+      <p className="muted card-note">
+        {tool.installedApp
+          ? `Config: ${tool.configPath}`
+          : "Install this app on your PC to connect AgentShield."}
+      </p>
+      {tool.parseError ? (
+        <p className="banner" role="alert">
+          {tool.parseError}
+        </p>
+      ) : null}
+      {tool.hookIssue && tool.repairNeeded ? (
+        <p className="banner" role="alert">
+          {tool.hookIssue}
+        </p>
+      ) : null}
+      {tool.lastSeenAt ? (
+        <p className="muted">
+          Last seen from this tool: <time dateTime={tool.lastSeenAt}>{tool.lastSeenAt}</time>
+        </p>
+      ) : (
+        <p className="muted">Last seen from this tool: not yet (connect, restart, then use AgentShield tools).</p>
+      )}
+
+      {tool.bypass ? (
+        <details className="connect-bypass">
+          <summary>Bypass risk — restrict other tools</summary>
+          <p>{tool.bypass.summary}</p>
+          <ol>
+            {tool.bypass.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+          <ul className="doc-links">
+            {tool.bypass.docLinks.map((link) => (
+              <li key={link.url}>
+                <a href={link.url} target="_blank" rel="noreferrer">
+                  {link.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+          {tool.riskyServers?.length ? (
+            <p className="banner" role="note">
+              Other MCP servers in this config may bypass AgentShield:{" "}
+              <strong>{tool.riskyServers.join(", ")}</strong>. Remove or disable them in the host app.
+            </p>
+          ) : null}
+        </details>
+      ) : null}
+
+      {tool.configured && !preview ? (
+        <ConnectConfirm
+          toolId={`${tool.id}-disconnect`}
+          confirm={confirm}
+          setConfirm={setConfirm}
+          exists
+          label="I understand Disconnect will remove AgentShield from this config (backup first)."
+        />
+      ) : null}
+      <div className="actions">
+        <button type="button" onClick={openConnect} disabled={!tool.installedApp || isBusy}>
+          {preview ? "Refresh preview" : connectLabel}
+        </button>
+        {tool.configured ? (
+          <button type="button" className="secondary" onClick={runDisconnect} disabled={isBusy || !confirm}>
+            Disconnect
+          </button>
+        ) : null}
+        {tool.repairNeeded ? (
+          <button type="button" className="secondary" onClick={runRepair} disabled={isBusy}>
+            Repair
+          </button>
+        ) : null}
+        <button type="button" className="secondary" onClick={runTest} disabled={isBusy || tool.status === "not_installed"}>
+          Test connection
+        </button>
+      </div>
+
+      {preview ? (
+        <>
+          <ConnectConfirm toolId={tool.id} confirm={confirm} setConfirm={setConfirm} exists={preview.exists} />
+          <PlainText value={preview.text} />
+          <div className="actions">
+            <button type="button" onClick={applyConnect} disabled={isBusy || !confirm}>
+              Apply this change
+            </button>
+          </div>
+          <p className="muted">{preview.restartHint}</p>
+        </>
+      ) : null}
+
+      {testResult ? (
+        <div className="result-card nested">
+          <p role="status">{testResult.message}</p>
+          {testResult.tools?.length ? (
+            <p className="muted">Tools: {testResult.tools.map((t) => t.name || t).join(", ")}</p>
+          ) : null}
+        </div>
+      ) : null}
+
+      <ErrorBanner error={actionError} />
+      {notice ? <p role="status">{notice}</p> : null}
+    </article>
+  );
+}
+
+function ConnectConfirm({ toolId, confirm, setConfirm, exists, label }) {
+  const fieldId = `confirm-${toolId}`;
+  const defaultLabel = (
+    <>
+      I reviewed the JSON above. AgentShield may create a <code>.agentshield-backup-…</code> copy before writing.
+      {exists ? " This updates my existing file." : " This creates a new file."}
+    </>
+  );
+  return (
+    <div className="confirm-row">
+      <input
+        id={fieldId}
+        type="checkbox"
+        checked={confirm}
+        onChange={(event) => setConfirm(event.target.checked)}
+      />
+      <label htmlFor={fieldId}>{label || defaultLabel}</label>
+    </div>
+  );
+}
 
 export function Connect() {
   const bridge = desktopBridge();
-  const [preview, setPreview] = useState(null);
-  const [copyStatus, setCopyStatus] = useState("");
-  const [confirmPath, setConfirmPath] = useState("");
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const [testResult, setTestResult] = useState(null);
+  const [tools, setTools] = useState([]);
   const [busy, setBusy] = useState("");
-  const [hookPreview, setHookPreview] = useState(null);
-  const [hookConfirm, setHookConfirm] = useState(false);
-  const [hookMessage, setHookMessage] = useState("");
-  const [hookStatus, setHookStatus] = useState(null);
+  const [loadError, setLoadError] = useState("");
+
+  const refresh = useCallback(async () => {
+    if (!bridge?.listAiTools) return;
+    try {
+      const result = await bridge.listAiTools();
+      setTools(result.tools || []);
+      setLoadError("");
+    } catch {
+      setLoadError("Could not load tool status.");
+    }
+  }, [bridge]);
 
   useEffect(() => {
-    if (!bridge?.getClaudeCodeHookStatus) return;
-    bridge.getClaudeCodeHookStatus().then(setHookStatus).catch(() => {});
-  }, [bridge]);
+    refresh();
+  }, [refresh]);
 
   if (!bridge) {
     return (
@@ -33,376 +306,54 @@ export function Connect() {
     );
   }
 
-  const wrote = Boolean(message);
-  const tested = Boolean(testResult && testResult.ok);
-  const step = preview ? (wrote ? (tested ? 4 : 3) : 2) : 1;
-
-  async function loadPreview(target) {
-    setError("");
-    setMessage("");
-    setConfirmPath("");
-    setTestResult(null);
-    const result = await bridge.previewToolConfig(target);
-    setPreview({ ...result, target });
-  }
-
-  async function copyConfig() {
-    if (!preview?.text) return;
-    try {
-      await navigator.clipboard.writeText(preview.text);
-      setCopyStatus("Copied.");
-    } catch {
-      setCopyStatus("Could not copy. Select the text and copy it yourself.");
-    }
-  }
-
-  async function applyConfig() {
-    if (!preview) return;
-    setBusy("apply");
-    setError("");
-    setMessage("");
-    try {
-      const result = await bridge.applyToolConfig({
-        target: preview.target,
-        confirmed: true,
-      });
-      if (!result.ok) {
-        setError(result.error || "The config file was not updated.");
-        return;
-      }
-      setMessage(
-        result.backupPath
-          ? `Updated ${result.configPath}. A backup was saved at ${result.backupPath}.`
-          : `Created ${result.configPath}.`,
-      );
-      setConfirmPath("");
-    } catch {
-      setError("The config file was not updated.");
-    } finally {
-      setBusy("");
-    }
-  }
-
-  async function runSelfTest() {
-    setBusy("test");
-    setTestResult(null);
-    setError("");
-    try {
-      const result = await bridge.runSelfTest();
-      setTestResult(result);
-      if (!result.ok) setError(result.message);
-    } catch {
-      setError("Self-test could not run.");
-    } finally {
-      setBusy("");
-    }
-  }
-
-  async function loadHookPreview() {
-    setError("");
-    setHookMessage("");
-    setHookConfirm(false);
-    const result = await bridge.previewClaudeCodeHooks();
-    setHookPreview(result);
-  }
-
-  async function installClaudeCodeHooks() {
-    setBusy("hooks-install");
-    setError("");
-    setHookMessage("");
-    try {
-      const result = await bridge.applyClaudeCodeHooks({ confirmed: true });
-      if (!result.ok) {
-        setError(result.error || "Claude Code settings were not updated.");
-        return;
-      }
-      setHookMessage(
-        result.backupPath
-          ? `Updated ${result.configPath}. Backup: ${result.backupPath}`
-          : `Updated ${result.configPath}.`,
-      );
-      setHookConfirm(false);
-      await loadHookPreview();
-      const status = await bridge.getClaudeCodeHookStatus();
-      setHookStatus(status);
-    } catch {
-      setError("Claude Code settings were not updated.");
-    } finally {
-      setBusy("");
-    }
-  }
-
-  async function repairClaudeCodeHooks() {
-    setBusy("hooks-repair");
-    setError("");
-    setHookMessage("");
-    try {
-      const result = await bridge.repairClaudeCodeHooks({ confirmed: true });
-      if (!result.ok) {
-        setError(result.issue || result.error || "Claude Code hooks could not be repaired.");
-        return;
-      }
-      setHookMessage("AgentShield Claude Code hooks were repaired.");
-      setHookConfirm(false);
-      await loadHookPreview();
-      const status = await bridge.getClaudeCodeHookStatus();
-      setHookStatus(status);
-    } catch {
-      setError("Claude Code hooks could not be repaired.");
-    } finally {
-      setBusy("");
-    }
-  }
-
-  async function uninstallClaudeCodeHooks() {
-    setBusy("hooks-remove");
-    setError("");
-    setHookMessage("");
-    try {
-      const result = await bridge.removeClaudeCodeHooks({ confirmed: true });
-      if (!result.ok) {
-        setError(result.error || "Claude Code settings were not updated.");
-        return;
-      }
-      setHookMessage(
-        result.removed
-          ? result.backupPath
-            ? `Removed AgentShield hooks. Backup: ${result.backupPath}`
-            : "Removed AgentShield hooks."
-          : "No AgentShield hooks were present.",
-      );
-      setHookConfirm(false);
-      await loadHookPreview();
-      const status = await bridge.getClaudeCodeHookStatus();
-      setHookStatus(status);
-    } catch {
-      setError("Claude Code settings were not updated.");
-    } finally {
-      setBusy("");
-    }
-  }
-
-  async function runMcpProbe() {
-    setBusy("mcp");
-    setTestResult(null);
-    setError("");
-    try {
-      const result = await bridge.probeMcpGuard();
-      setTestResult({
-        ok: result.ok,
-        message: result.ok
-          ? "The connection check passed."
-          : result.mcp?.detail || "The connection check did not pass.",
-        checks: result.mcp?.checks,
-        mcpProbe: true,
-      });
-      if (!result.ok) setError(result.mcp?.detail || "The connection check did not pass.");
-    } catch {
-      setError("The connection check could not run.");
-    } finally {
-      setBusy("");
-    }
-  }
-
   return (
     <>
       <h1>Connect AI tools</h1>
-      <p className="lede">Four short steps. Paths are filled in for you — you do not need an API key.</p>
-      <p className="banner" role="note">
-        {WARNING}
+      <p className="lede">
+        AgentShield adds a guarded MCP server (or Claude Code hooks) to each assistant. Detection is not guaranteed —
+        restrict native file, shell, and browser tools in the host as well.
       </p>
-      <section className="panel">
-        <h2>Claude Code hooks (enforced reads + taint)</h2>
-        <p className="muted">
-          Registers <code>PreToolUse</code> and <code>PostToolUse</code> hooks in{" "}
-          <code>~/.claude/settings.json</code> that call <code>agentshield hook</code>. Read and WebFetch are
-          scanned before Claude runs them; block, flag (when flags are refused), and scan failures deny the
-          tool. Bash, Write, and Edit are gated when the session is tainted. Hooks set{" "}
-          <code>onFailure: block</code> so timeouts fail closed.
+      <p className="banner" role="note">
+        AgentShield only scans what you route through its tools. Other tools in the assistant can still read files or
+        run commands unless you restrict them using that product&apos;s official settings.
+      </p>
+      {loadError ? (
+        <p className="banner" role="alert">
+          {loadError}
         </p>
-        <p className="muted">
-          This does <strong>not</strong> stop <code>@</code> file mentions, skill shell injection, or tools
-          you allow outside these matchers. Restrict other tools and paths in Claude Code as well.
-        </p>
-        {hookStatus && !hookStatus.ok ? (
-          <p className="banner" role="alert">
-            {hookStatus.issue || "Claude Code hooks need attention."}{" "}
-            <button
-              type="button"
-              className="secondary"
-              onClick={repairClaudeCodeHooks}
-              disabled={Boolean(busy)}
-            >
-              {busy === "hooks-repair" ? "Repairing…" : "Repair hooks"}
-            </button>
-          </p>
-        ) : null}
-        <div className="actions">
-          <button type="button" className="secondary" onClick={loadHookPreview} disabled={Boolean(busy)}>
-            Preview Claude Code hook change
-          </button>
-          {hookPreview?.installed ? (
-            <button
-              type="button"
-              className="secondary"
-              onClick={uninstallClaudeCodeHooks}
-              disabled={Boolean(busy) || !hookConfirm}
-            >
-              {busy === "hooks-remove" ? "Removing…" : "Uninstall hooks"}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={installClaudeCodeHooks}
-              disabled={Boolean(busy) || !hookPreview || !hookConfirm}
-            >
-              {busy === "hooks-install" ? "Installing…" : "Install hooks"}
-            </button>
-          )}
-        </div>
-        {hookPreview ? (
-          <>
-            <p className="muted">
-              File: {hookPreview.configPath}
-              {hookPreview.installed ? " (AgentShield hooks already present)" : ""}
-            </p>
-            <div className="confirm-row">
-              <input
-                id="confirm-hooks"
-                type="checkbox"
-                checked={hookConfirm}
-                onChange={(event) => setHookConfirm(event.target.checked)}
-              />
-              <label htmlFor="confirm-hooks">
-                I reviewed the JSON below. Install or uninstall may create a{" "}
-                <code>.agentshield-backup-…</code> copy first.
-              </label>
-            </div>
-            <PlainText value={hookPreview.text} />
-          </>
-        ) : null}
-        {hookMessage ? <p role="status">{hookMessage}</p> : null}
-      </section>
+      ) : null}
+      <div className="card-grid connect-tools-grid">
+        {tools.map((tool) => (
+          <ToolConnectCard
+            key={tool.id}
+            tool={tool}
+            bridge={bridge}
+            busy={busy}
+            setBusy={setBusy}
+            onRefresh={refresh}
+          />
+        ))}
+      </div>
       <section className="panel">
-        <h2>What the plug can do</h2>
+        <h2>What AgentShield exposes</h2>
         <ul>
           <li>
-            <strong>secure_read_document</strong> — read approved files only, after scanning.
+            <strong>secure_read_document</strong> — approved files only, scanned first.
           </li>
           <li>
-            <strong>scan_content</strong> — scan pasted web excerpts, tool output, or email bodies (with source type).
+            <strong>scan_content</strong> — web excerpts, tool output, email bodies (with source type).
           </li>
           <li>
-            <strong>scan_text</strong> — quick scan of pasted text (legacy name).
+            <strong>scan_text</strong> — quick scan of pasted text.
           </li>
           <li>
-            <strong>secure_fetch_url</strong> — fetch and scan a public web page (off until you enable it in Settings).
+            <strong>secure_fetch_url</strong> — fetch and scan URLs (off until enabled in Settings).
           </li>
           <li>
-            <strong>list_approved_documents</strong> — list file names in approved folders (no contents).
+            <strong>list_approved_documents</strong> — file names in approved folders only.
           </li>
         </ul>
-        <p className="muted">
-          Activity from these tools appears under Activity with the source (file, web, tool output, and so on).
-        </p>
       </section>
-      <ol className="steps">
-        <li className={step >= 1 ? "done" : ""}>
-          <span className="step-mark" aria-hidden="true">{step > 1 ? "✓" : "1"}</span>
-          <div>
-            <h2>Choose an app</h2>
-            <div className="actions">
-              <button type="button" onClick={() => loadPreview("cursor")}>
-                Cursor
-              </button>
-              <button type="button" className="secondary" onClick={() => loadPreview("claude")}>
-                Claude Desktop
-              </button>
-            </div>
-          </div>
-        </li>
-        <li className={step >= 2 ? "done" : ""}>
-          <span className="step-mark" aria-hidden="true">{step > 2 ? "✓" : "2"}</span>
-          <div>
-            <h2>Review the file</h2>
-            {preview ? (
-              <>
-                <p className="muted">File: {preview.configPath}</p>
-                <PlainText value={preview.text} />
-                <div className="actions">
-                  <button type="button" className="secondary" onClick={copyConfig}>
-                    Copy this text
-                  </button>
-                  {copyStatus ? <span className="muted">{copyStatus}</span> : null}
-                </div>
-              </>
-            ) : (
-              <p className="muted">Pick Cursor or Claude Desktop first.</p>
-            )}
-          </div>
-        </li>
-        <li className={step >= 3 ? "done" : ""}>
-          <span className="step-mark" aria-hidden="true">{step > 3 ? "✓" : "3"}</span>
-          <div>
-            <h2>Save it</h2>
-            {preview ? (
-              <>
-                {preview.exists ? (
-                  <div className="confirm-row">
-                    <input
-                      id="confirm-config"
-                      type="checkbox"
-                      checked={confirmPath === preview.configPath}
-                      onChange={(event) => setConfirmPath(event.target.checked ? preview.configPath : "")}
-                    />
-                    <label htmlFor="confirm-config">
-                      I understand this will update my existing config (a backup is created first).
-                    </label>
-                  </div>
-                ) : (
-                  <p className="muted">A new config file will be created.</p>
-                )}
-                <button
-                  type="button"
-                  onClick={applyConfig}
-                  disabled={busy === "apply" || (preview.exists && confirmPath !== preview.configPath)}
-                >
-                  {busy === "apply" ? "Saving…" : preview.exists ? "Update config file" : "Create config file"}
-                </button>
-              </>
-            ) : (
-              <p className="muted">Review the file before saving.</p>
-            )}
-          </div>
-        </li>
-        <li className={tested ? "done" : ""}>
-          <span className="step-mark" aria-hidden="true">{tested ? "✓" : "4"}</span>
-          <div>
-            <h2>Check it worked</h2>
-            <div className="actions">
-              <button type="button" className="secondary" onClick={runSelfTest} disabled={Boolean(busy)}>
-                {busy === "test" ? "Checking…" : "Check the scan service"}
-              </button>
-              <button type="button" className="secondary" onClick={runMcpProbe} disabled={Boolean(busy)}>
-                {busy === "mcp" ? "Checking…" : "Check the AI-tool plug"}
-              </button>
-            </div>
-            {testResult ? (
-              <p role="status">{testResult.message}</p>
-            ) : (
-              <p className="muted">After you save, run a check. Then restart Cursor or Claude Desktop.</p>
-            )}
-          </div>
-        </li>
-      </ol>
-      {error ? (
-        <p className="banner" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {message ? (
-        <p role="status">{message}</p>
-      ) : null}
     </>
   );
 }

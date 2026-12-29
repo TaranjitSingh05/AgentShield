@@ -211,6 +211,7 @@ async function start() {
     apiPort,
     samplePaths,
     guardEnv: runtime.guardEnv,
+    isolatedRuntime: runtime.isPackaged,
     apiKey: runtime.apiKey,
     getServiceStatus: () => serviceStatus,
     refreshMcpStatus: async (config) => {

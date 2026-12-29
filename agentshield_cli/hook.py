@@ -17,8 +17,15 @@ from agentshield_cli.claude_output import (
     pre_tool_deny,
     print_stdout,
 )
-from agentshield_cli.session_store import load_session, pop_pending_exposure, save_session, stash_pending_exposure
+from agentshield_cli.session_store import (
+    load_session,
+    pop_pending_exposure,
+    save_session,
+    session_file_exists,
+    stash_pending_exposure,
+)
 from mcp_server.control_paths import is_protected_control_path
+from mcp_server.session_log import record_session_start
 from mcp_server.tools import create_guard, scan_text as mcp_scan_text, secure_fetch_url, secure_read_document
 from mcp_server.url_fetch import audit_url_label
 
@@ -70,6 +77,10 @@ def handle_pre_tool_use(payload: dict[str, Any], *, environ: dict[str, str]) -> 
         tool_input = {}
     session_id = str(payload.get("session_id") or "unknown")
     tool_use_id = str(payload.get("tool_use_id") or "")
+
+    if not session_file_exists(session_id, environ=environ):
+        hook_env = {**environ, "AGENTSHIELD_MCP_CLIENT_ID": environ.get("AGENTSHIELD_MCP_CLIENT_ID", "claude_code")}
+        record_session_start(hook_env)
 
     session = load_session(session_id, environ=environ)
     guard = create_guard(environ=environ, session_id=session_id)

@@ -27,13 +27,35 @@ import {
 } from "./protectionPause.js";
 import { mergeNotificationSettings } from "./notificationPolicy.js";
 import { loadUserConfig, resetUserSetup, saveUserConfig } from "./userConfig.js";
+import {
+  connectAiTool,
+  disconnectAiTool,
+  listAiToolCards,
+  previewAiToolConnect,
+  repairAiTool,
+  testAiToolConnection,
+} from "./aiTools.js";
+import { withMcpClientId } from "./toolConfigs.js";
 
 function claudeHookOptions(ctx) {
+  const hookEnv = withMcpClientId(ctx.guardEnv(), "claude_code");
   return {
     pythonPath: ctx.pythonPath,
     projectRoot: ctx.projectRoot,
-    hookEnv: ctx.guardEnv(),
+    hookEnv,
+    guardEnv: hookEnv,
     platform: process.platform,
+  };
+}
+
+function aiToolsContext(ctx) {
+  return {
+    userData: ctx.userData,
+    pythonPath: ctx.pythonPath,
+    projectRoot: ctx.projectRoot,
+    userConfig: loadUserConfig(ctx.userData),
+    isolatedRuntime: Boolean(ctx.isolatedRuntime),
+    spawnImpl: ctx.spawnImpl,
   };
 }
 
@@ -190,10 +212,11 @@ export function registerDesktopIpc(ctx) {
   ipcMain.handle("agentshield:probeMcpGuard", () => ctx.probeMcpGuard());
 
   ipcMain.handle("agentshield:previewToolConfig", (_event, { target }) => {
+    const clientId = target === "claude" ? "claude_desktop" : "cursor";
     const serverEntry = buildAgentshieldMcpServerEntry({
       pythonPath: ctx.pythonPath,
       projectRoot: ctx.projectRoot,
-      guardEnv: ctx.guardEnv(),
+      guardEnv: withMcpClientId(ctx.guardEnv(), clientId),
     });
     const configPath =
       target === "claude" ? claudeDesktopConfigPath(process.env.APPDATA) : cursorMcpConfigPath();
@@ -212,10 +235,11 @@ export function registerDesktopIpc(ctx) {
     if (!confirmed) {
       return { ok: false, error: "Confirmation is required before changing a host config file." };
     }
+    const clientId = target === "claude" ? "claude_desktop" : "cursor";
     const serverEntry = buildAgentshieldMcpServerEntry({
       pythonPath: ctx.pythonPath,
       projectRoot: ctx.projectRoot,
-      guardEnv: ctx.guardEnv(),
+      guardEnv: withMcpClientId(ctx.guardEnv(), clientId),
     });
     const configPath =
       target === "claude" ? claudeDesktopConfigPath(process.env.APPDATA) : cursorMcpConfigPath();
@@ -342,6 +366,42 @@ export function registerDesktopIpc(ctx) {
     const backup = backupConfigFile(configPath);
     writeConfigFile(configPath, next);
     return { ok: true, configPath, backupPath: backup, removed: true };
+  });
+
+  ipcMain.handle("agentshield:listAiTools", () => {
+    return {
+      ok: true,
+      tools: listAiToolCards(aiToolsContext(ctx), claudeHookOptions(ctx)),
+    };
+  });
+
+  ipcMain.handle("agentshield:previewAiToolConnect", (_event, { toolId }) => {
+    return previewAiToolConnect(String(toolId || ""), aiToolsContext(ctx), claudeHookOptions(ctx));
+  });
+
+  ipcMain.handle("agentshield:connectAiTool", (_event, { toolId, confirmed }) => {
+    if (!confirmed) {
+      return { ok: false, error: "Confirmation is required before changing a host config file." };
+    }
+    return connectAiTool(String(toolId || ""), aiToolsContext(ctx), claudeHookOptions(ctx));
+  });
+
+  ipcMain.handle("agentshield:disconnectAiTool", (_event, { toolId, confirmed }) => {
+    if (!confirmed) {
+      return { ok: false, error: "Confirmation is required before changing a host config file." };
+    }
+    return disconnectAiTool(String(toolId || ""), aiToolsContext(ctx), claudeHookOptions(ctx));
+  });
+
+  ipcMain.handle("agentshield:repairAiTool", (_event, { toolId, confirmed }) => {
+    if (!confirmed) {
+      return { ok: false, error: "Confirmation is required before changing a host config file." };
+    }
+    return repairAiTool(String(toolId || ""), aiToolsContext(ctx), claudeHookOptions(ctx));
+  });
+
+  ipcMain.handle("agentshield:testAiToolConnection", async (_event, { toolId }) => {
+    return testAiToolConnection(String(toolId || ""), aiToolsContext(ctx), claudeHookOptions(ctx));
   });
 
   ipcMain.handle("agentshield:runSelfTest", async () => {

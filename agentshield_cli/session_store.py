@@ -35,6 +35,15 @@ def _session_path(session_id: str, environ: dict[str, str] | os._Environ[str] | 
     return base / f"{cleaned}.json"
 
 
+def session_file_exists(
+    session_id: str,
+    *,
+    environ: dict[str, str] | os._Environ[str] | None = None,
+) -> bool:
+    path = _session_path(session_id, environ)
+    return path is not None and path.is_file()
+
+
 def load_session(
     session_id: str,
     *,
