@@ -11,6 +11,7 @@ import {
   mergeToolConfig,
 } from "./toolConfigs.js";
 import {
+  assessClaudeCodeHooks,
   claudeCodeHooksInstalled,
   claudeCodeSettingsPath,
   mergeClaudeCodeHooks,
@@ -26,6 +27,21 @@ import {
 } from "./protectionPause.js";
 import { mergeNotificationSettings } from "./notificationPolicy.js";
 import { loadUserConfig, resetUserSetup, saveUserConfig } from "./userConfig.js";
+
+function claudeHookOptions(ctx) {
+  return {
+    pythonPath: ctx.pythonPath,
+    projectRoot: ctx.projectRoot,
+    hookEnv: ctx.guardEnv(),
+    platform: process.platform,
+  };
+}
+
+function readClaudeCodeSettingsText() {
+  const configPath = claudeCodeSettingsPath();
+  if (!fs.existsSync(configPath)) return { configPath, existing: "" };
+  return { configPath, existing: fs.readFileSync(configPath, "utf8") };
+}
 
 export function registerDesktopIpc(ctx) {
   ipcMain.handle("agentshield:getSetupState", () => {
@@ -251,20 +267,26 @@ export function registerDesktopIpc(ctx) {
     defaults: DEFAULT_ACTION_GUARD,
   }));
 
+  ipcMain.handle("agentshield:getClaudeCodeHookStatus", () => {
+    const { configPath, existing } = readClaudeCodeSettingsText();
+    const status = assessClaudeCodeHooks(existing, claudeHookOptions(ctx));
+    return {
+      configPath,
+      exists: Boolean(existing.trim()),
+      ...status,
+    };
+  });
+
   ipcMain.handle("agentshield:previewClaudeCodeHooks", () => {
-    const configPath = claudeCodeSettingsPath();
-    let existing = "";
-    if (fs.existsSync(configPath)) existing = fs.readFileSync(configPath, "utf8");
-    const text = mergeClaudeCodeHooks(existing, {
-      pythonPath: ctx.pythonPath,
-      projectRoot: ctx.projectRoot,
-      guardEnv: ctx.guardEnv(),
-      platform: process.platform,
-    });
+    const { configPath, existing } = readClaudeCodeSettingsText();
+    const text = mergeClaudeCodeHooks(existing, claudeHookOptions(ctx));
+    const status = assessClaudeCodeHooks(existing, claudeHookOptions(ctx));
     return {
       configPath,
       exists: Boolean(existing.trim()),
       installed: claudeCodeHooksInstalled(existing),
+      healthy: status.ok,
+      issue: status.issue || "",
       text,
     };
   });
@@ -277,15 +299,31 @@ export function registerDesktopIpc(ctx) {
     const hadFile = fs.existsSync(configPath);
     let existing = "";
     if (hadFile) existing = fs.readFileSync(configPath, "utf8");
-    const next = mergeClaudeCodeHooks(existing, {
-      pythonPath: ctx.pythonPath,
-      projectRoot: ctx.projectRoot,
-      guardEnv: ctx.guardEnv(),
-      platform: process.platform,
-    });
+    const next = mergeClaudeCodeHooks(existing, claudeHookOptions(ctx));
     const backup = backupConfigFile(configPath);
     writeConfigFile(configPath, next);
     return { ok: true, configPath, backupPath: backup };
+  });
+
+  ipcMain.handle("agentshield:repairClaudeCodeHooks", (_event, { confirmed }) => {
+    if (!confirmed) {
+      return { ok: false, error: "Confirmation is required before changing Claude Code settings." };
+    }
+    const configPath = claudeCodeSettingsPath();
+    const hadFile = fs.existsSync(configPath);
+    let existing = "";
+    if (hadFile) existing = fs.readFileSync(configPath, "utf8");
+    const next = mergeClaudeCodeHooks(existing, claudeHookOptions(ctx));
+    const backup = backupConfigFile(configPath);
+    writeConfigFile(configPath, next);
+    const status = assessClaudeCodeHooks(next, claudeHookOptions(ctx));
+    return {
+      ok: status.ok,
+      configPath,
+      backupPath: backup,
+      healthy: status.ok,
+      issue: status.issue || "",
+    };
   });
 
   ipcMain.handle("agentshield:removeClaudeCodeHooks", (_event, { confirmed }) => {

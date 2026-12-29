@@ -14,13 +14,13 @@ function quoteCmdValue(value) {
   return `"${text.replace(/"/g, '\\"')}"`;
 }
 
-function hookCommandEntry({ pythonPath, projectRoot, guardEnv, platform }) {
+function hookCommandEntry({ pythonPath, projectRoot, hookEnv, platform }) {
   const root = path.resolve(projectRoot);
   const py = path.resolve(pythonPath);
   const envPairs = {
     PYTHONUNBUFFERED: "1",
     PYTHONPATH: root,
-    ...(guardEnv && typeof guardEnv === "object" ? guardEnv : {}),
+    ...(hookEnv && typeof hookEnv === "object" ? hookEnv : {}),
   };
   if (platform === "win32") {
     const sets = Object.entries(envPairs)
@@ -57,8 +57,8 @@ function isAgentshieldHook(handler) {
   return command.includes("agentshield_cli") && command.includes("hook");
 }
 
-export function agentshieldHookFragments({ pythonPath, projectRoot, guardEnv, platform }) {
-  const entry = hookCommandEntry({ pythonPath, projectRoot, guardEnv, platform });
+export function agentshieldHookFragments({ pythonPath, projectRoot, hookEnv, platform }) {
+  const entry = hookCommandEntry({ pythonPath, projectRoot, hookEnv, platform });
   return {
     PreToolUse: [
       {
@@ -87,7 +87,8 @@ function stripAgentshieldHooks(eventList) {
     .filter(Boolean);
 }
 
-export function mergeClaudeCodeHooks(existingText, { pythonPath, projectRoot, guardEnv, platform }) {
+export function mergeClaudeCodeHooks(existingText, { pythonPath, projectRoot, hookEnv, guardEnv, platform }) {
+  const resolvedHookEnv = hookEnv ?? guardEnv;
   let document = {};
   const trimmed = String(existingText || "").trim();
   if (trimmed) {
@@ -98,7 +99,12 @@ export function mergeClaudeCodeHooks(existingText, { pythonPath, projectRoot, gu
     document.hooks = {};
   }
 
-  const fragments = agentshieldHookFragments({ pythonPath, projectRoot, guardEnv, platform });
+  const fragments = agentshieldHookFragments({
+    pythonPath,
+    projectRoot,
+    hookEnv: resolvedHookEnv,
+    platform,
+  });
   for (const [eventName, incoming] of Object.entries(fragments)) {
     const current = Array.isArray(document.hooks[eventName]) ? [...document.hooks[eventName]] : [];
     const cleaned = stripAgentshieldHooks(current);
@@ -127,6 +133,63 @@ export function removeClaudeCodeHooks(existingText) {
   document.hooks = nextHooks;
   if (Object.keys(document.hooks).length === 0) delete document.hooks;
   return `${JSON.stringify(document, null, 2)}\n`;
+}
+
+function findAgentshieldHookGroup(eventList) {
+  if (!Array.isArray(eventList)) return null;
+  for (const group of eventList) {
+    if (!group?.hooks) continue;
+    if (group.hooks.some((h) => isAgentshieldHook(h))) return group;
+  }
+  return null;
+}
+
+export function assessClaudeCodeHooks(existingText, options) {
+  const trimmed = String(existingText || "").trim();
+  const installed = claudeCodeHooksInstalled(trimmed);
+  if (!installed) {
+    return {
+      ok: false,
+      installed: false,
+      issue: "AgentShield Claude Code hooks are not installed.",
+    };
+  }
+  const expectedText = mergeClaudeCodeHooks("{}", options);
+  const expected = JSON.parse(expectedText);
+  let document = {};
+  if (trimmed) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) document = parsed;
+    } catch {
+      return { ok: false, installed: true, issue: "Claude Code settings JSON is malformed." };
+    }
+  }
+  const mismatches = [];
+  for (const eventName of ["PreToolUse", "PostToolUse"]) {
+    const expectedGroup = expected.hooks?.[eventName]?.[0];
+    const currentGroup = findAgentshieldHookGroup(document.hooks?.[eventName]);
+    if (!expectedGroup || !currentGroup) {
+      mismatches.push(`${eventName} AgentShield hook entry is missing.`);
+      continue;
+    }
+    if (currentGroup.matcher !== expectedGroup.matcher) {
+      mismatches.push(`${eventName} tool matcher was changed.`);
+    }
+    const expectedCmd = expectedGroup.hooks?.[0]?.command;
+    const currentCmd = currentGroup.hooks?.[0]?.command;
+    if (expectedCmd !== currentCmd) {
+      mismatches.push(`${eventName} hook command was changed.`);
+    }
+    if (currentGroup.hooks?.[0]?.onFailure !== "block") {
+      mismatches.push(`${eventName} hook must keep onFailure: block.`);
+    }
+  }
+  return {
+    ok: mismatches.length === 0,
+    installed: true,
+    issue: mismatches.join(" "),
+  };
 }
 
 export function claudeCodeHooksInstalled(existingText) {

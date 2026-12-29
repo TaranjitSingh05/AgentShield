@@ -23,12 +23,9 @@ def control_secret_path(environ: Mapping[str, str] | None = None) -> Path | None
     explicit = str(env.get(CONTROL_SECRET_FILE_ENV, "")).strip()
     if explicit:
         return Path(explicit)
-    from protection_pause import pause_file_path
+    from agentshield_paths import control_secret_path as default_control_secret_path
 
-    pause = pause_file_path(environ)
-    if pause is None:
-        return None
-    return pause.parent / CONTROL_SECRET_BASENAME
+    return default_control_secret_path(env)
 
 
 def read_control_secret(environ: Mapping[str, str] | None = None) -> bytes | None:

@@ -12,9 +12,11 @@ SESSION_LOG_ENV = "AGENTSHIELD_MCP_SESSION_LOG"
 def session_log_path(environ: dict[str, str] | os._Environ[str] | None = None) -> Path | None:
     env = os.environ if environ is None else environ
     raw = env.get(SESSION_LOG_ENV)
-    if raw is None or not str(raw).strip():
-        return None
-    return Path(str(raw).strip())
+    if raw is not None and str(raw).strip():
+        return Path(str(raw).strip())
+    from agentshield_paths import mcp_session_log_path
+
+    return mcp_session_log_path(env)
 
 
 def record_session_start(environ: dict[str, str] | os._Environ[str] | None = None) -> None:

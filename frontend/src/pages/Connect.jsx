@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { desktopBridge } from "../domain/desktop.js";
 import { PlainText } from "../components/PlainText.jsx";
 
@@ -17,6 +17,12 @@ export function Connect() {
   const [hookPreview, setHookPreview] = useState(null);
   const [hookConfirm, setHookConfirm] = useState(false);
   const [hookMessage, setHookMessage] = useState("");
+  const [hookStatus, setHookStatus] = useState(null);
+
+  useEffect(() => {
+    if (!bridge?.getClaudeCodeHookStatus) return;
+    bridge.getClaudeCodeHookStatus().then(setHookStatus).catch(() => {});
+  }, [bridge]);
 
   if (!bridge) {
     return (
@@ -117,8 +123,32 @@ export function Connect() {
       );
       setHookConfirm(false);
       await loadHookPreview();
+      const status = await bridge.getClaudeCodeHookStatus();
+      setHookStatus(status);
     } catch {
       setError("Claude Code settings were not updated.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function repairClaudeCodeHooks() {
+    setBusy("hooks-repair");
+    setError("");
+    setHookMessage("");
+    try {
+      const result = await bridge.repairClaudeCodeHooks({ confirmed: true });
+      if (!result.ok) {
+        setError(result.issue || result.error || "Claude Code hooks could not be repaired.");
+        return;
+      }
+      setHookMessage("AgentShield Claude Code hooks were repaired.");
+      setHookConfirm(false);
+      await loadHookPreview();
+      const status = await bridge.getClaudeCodeHookStatus();
+      setHookStatus(status);
+    } catch {
+      setError("Claude Code hooks could not be repaired.");
     } finally {
       setBusy("");
     }
@@ -143,6 +173,8 @@ export function Connect() {
       );
       setHookConfirm(false);
       await loadHookPreview();
+      const status = await bridge.getClaudeCodeHookStatus();
+      setHookStatus(status);
     } catch {
       setError("Claude Code settings were not updated.");
     } finally {
@@ -192,6 +224,19 @@ export function Connect() {
           This does <strong>not</strong> stop <code>@</code> file mentions, skill shell injection, or tools
           you allow outside these matchers. Restrict other tools and paths in Claude Code as well.
         </p>
+        {hookStatus && !hookStatus.ok ? (
+          <p className="banner" role="alert">
+            {hookStatus.issue || "Claude Code hooks need attention."}{" "}
+            <button
+              type="button"
+              className="secondary"
+              onClick={repairClaudeCodeHooks}
+              disabled={Boolean(busy)}
+            >
+              {busy === "hooks-repair" ? "Repairing…" : "Repair hooks"}
+            </button>
+          </p>
+        ) : null}
         <div className="actions">
           <button type="button" className="secondary" onClick={loadHookPreview} disabled={Boolean(busy)}>
             Preview Claude Code hook change

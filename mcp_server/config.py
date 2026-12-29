@@ -96,12 +96,16 @@ def _parse_approved_dirs(raw: str | None) -> tuple[str, ...]:
 def _approved_dirs_from_snapshot(environ: Mapping[str, str]) -> tuple[str, ...] | None:
     from pathlib import Path
 
+    from agentshield_paths import approved_dirs_snapshot_path
     from control_integrity import read_signed_envelope
 
     raw = environ.get(APPROVED_DIRS_SNAPSHOT_ENV)
-    if raw is None or not str(raw).strip():
-        return None
-    path = Path(str(raw).strip())
+    if raw is not None and str(raw).strip():
+        path = Path(str(raw).strip())
+    else:
+        path = approved_dirs_snapshot_path(environ)
+        if not path.is_file():
+            return None
     payload, err = read_signed_envelope(path, environ=environ)
     if payload is None:
         return ()

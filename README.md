@@ -96,6 +96,10 @@ Official hook reference: [Claude Code hooks](https://code.claude.com/docs/en/hoo
 | **`PostToolUse` rewriting** | Hooks run **after** a successful tool; only **`PreToolUse`** can stop `Read`/`WebFetch` before execution. |
 | **Guarantee** | Detection remains probabilistic; hooks add a **checkpoint**, not proof of safety. |
 
+**Same-user honest limits**
+
+AgentShield assumes the assistant runs as **you**, on a machine you control. Hooks and the MCP guard can block cooperating tools from editing `~/.claude/settings.json`, tampering with signed control files under the fixed per-user data folder (for example `%APPDATA%\AgentShield` on Windows), or learning those paths from hook/MCP environment variables. They **do not** sandbox the OS user. A process you did not hook (another terminal, a script you run, Task Manager, Registry/API abuse on Windows, or manual edits in Explorer) can still pause protection, delete or forge control files if file permissions allow, remove hooks, or read `control_secret` if it guesses the standard location. Running only hooked tools and keeping other file/shell tools disabled **reduces** that bypass risk; it is not a guarantee against a motivated same-user attacker.
+
 **Command-line tool (from source)**
 
 ```powershell

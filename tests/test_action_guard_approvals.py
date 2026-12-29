@@ -11,6 +11,7 @@ import pytest
 from mcp_server.approvals_io import create_pending, list_pending, resolve_pending, wait_for_decision
 from mcp_server.tools import check_action, create_guard, scan_content
 from security_engine.scanner import DocumentScanResult, ScanDecision, ScanStatus, ScanStrategy
+from agentshield_paths import USER_DATA_DIR_ENV
 from tests.control_fixtures import signed_approval_response, write_control_secret, write_signed_policy
 
 
@@ -18,7 +19,7 @@ def _env_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, b
     root = tmp_path / "approved"
     root.mkdir()
     secret = write_control_secret(tmp_path)
-    policy = write_signed_policy(
+    write_signed_policy(
         tmp_path,
         secret,
         {
@@ -28,16 +29,9 @@ def _env_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, b
             "taintedDestructive": "deny",
         },
     )
-    approvals = tmp_path / "approvals.json"
-    denylist = tmp_path / "denylist.json"
-    audit = tmp_path / "audit.log"
+    approvals = tmp_path / "action_approvals.json"
+    monkeypatch.setenv(USER_DATA_DIR_ENV, str(tmp_path))
     monkeypatch.setenv("AGENTSHIELD_APPROVED_DIRS", str(root))
-    monkeypatch.setenv("AGENTSHIELD_MCP_AUDIT_LOG", str(audit))
-    monkeypatch.setenv("AGENTSHIELD_ACTION_GUARD_POLICY_FILE", str(policy))
-    monkeypatch.setenv("AGENTSHIELD_APPROVED_DIRS_SNAPSHOT", str(tmp_path / "missing.snapshot"))
-    monkeypatch.setenv("AGENTSHIELD_ACTION_APPROVALS_FILE", str(approvals))
-    monkeypatch.setenv("AGENTSHIELD_ACTION_DENYLIST_FILE", str(denylist))
-    monkeypatch.setenv("AGENTSHIELD_PROTECTION_PAUSE_FILE", str(tmp_path / "protection_pause.json"))
     return approvals, secret
 
 

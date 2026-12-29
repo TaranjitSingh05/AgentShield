@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from agentshield_paths import user_data_dir
 from mcp_server.action_policy_io import DENYLIST_FILE_ENV, POLICY_FILE_ENV
 from mcp_server.approvals_io import APPROVALS_FILE_ENV
 from mcp_server.audit import AUDIT_LOG_ENV
@@ -36,27 +37,19 @@ def _env_path(env: dict[str, str], key: str) -> Path | None:
 
 def user_data_root(environ: dict[str, str] | os._Environ[str] | None = None) -> Path | None:
     env = dict(os.environ if environ is None else environ)
-    pause = _env_path(env, PAUSE_FILE_ENV)
-    if pause is not None:
-        return pause.parent
-    instance = _env_path(env, "AGENTSHIELD_INSTANCE_DIR")
-    if instance is not None:
-        return instance.parent
-    return None
+    return user_data_dir(env)
 
 
 def protected_directory_roots(environ: dict[str, str] | os._Environ[str] | None = None) -> list[Path]:
     env = dict(os.environ if environ is None else environ)
-    roots: list[Path] = []
-    root = user_data_root(env)
-    if root is not None:
-        roots.append(root)
-    hook = _env_path(env, HOOK_STATE_DIR_ENV)
-    if hook is not None:
-        roots.append(hook)
-    instance = _env_path(env, "AGENTSHIELD_INSTANCE_DIR")
-    if instance is not None:
-        roots.append(instance)
+    roots: list[Path] = [user_data_dir(env)]
+    legacy_hook = _env_path(env, HOOK_STATE_DIR_ENV)
+    if legacy_hook is not None:
+        roots.append(legacy_hook)
+    legacy_instance = _env_path(env, "AGENTSHIELD_INSTANCE_DIR")
+    if legacy_instance is not None:
+        roots.append(legacy_instance.parent)
+        roots.append(legacy_instance)
     return roots
 
 

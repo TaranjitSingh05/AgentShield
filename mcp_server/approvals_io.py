@@ -64,9 +64,11 @@ class PendingApproval:
 def approvals_file_path(environ: dict[str, str] | os._Environ[str] | None = None) -> Path | None:
     env = os.environ if environ is None else environ
     raw = env.get(APPROVALS_FILE_ENV)
-    if raw is None or not str(raw).strip():
-        return None
-    return Path(str(raw).strip())
+    if raw is not None and str(raw).strip():
+        return Path(str(raw).strip())
+    from agentshield_paths import action_approvals_path
+
+    return action_approvals_path(env)
 
 
 def _utc_now() -> str:

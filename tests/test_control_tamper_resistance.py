@@ -9,12 +9,12 @@ import pytest
 from agentshield_cli.hook import handle_pre_tool_use
 from control_integrity import build_signed_envelope
 from mcp_server.tools import create_guard, secure_read_document
-from protection_pause import PAUSE_FILE_ENV, is_protection_paused
+from agentshield_paths import USER_DATA_DIR_ENV
+from protection_pause import is_protection_paused
 from tests.control_fixtures import (
     guard_env_base,
     write_control_secret,
     write_signed_pause,
-    write_signed_snapshot,
 )
 
 
@@ -23,7 +23,7 @@ def test_unsigned_pause_file_is_ignored(tmp_path: Path, monkeypatch: pytest.Monk
     pause = tmp_path / "protection_pause.json"
     future = int(time.time() * 1000) + 60_000
     pause.write_text(json.dumps({"paused": True, "until": future}), encoding="utf-8")
-    monkeypatch.setenv(PAUSE_FILE_ENV, str(pause))
+    monkeypatch.setenv(USER_DATA_DIR_ENV, str(tmp_path))
     assert is_protection_paused() is False
 
 
@@ -40,7 +40,7 @@ def test_forged_pause_signature_is_ignored(tmp_path: Path, monkeypatch: pytest.M
     }
     bad = build_signed_envelope(payload, b"wrong-secret")
     pause.write_text(json.dumps(bad, indent=2), encoding="utf-8")
-    monkeypatch.setenv(PAUSE_FILE_ENV, str(pause))
+    monkeypatch.setenv(USER_DATA_DIR_ENV, str(tmp_path))
     assert is_protection_paused() is False
 
 
@@ -48,7 +48,7 @@ def test_future_pause_expiry_is_ignored(tmp_path: Path, monkeypatch: pytest.Monk
     secret = write_control_secret(tmp_path)
     future = int(time.time() * 1000) + (3 * 60 * 60 * 1000)
     pause = write_signed_pause(tmp_path, secret=secret, paused=True, until_ms=future)
-    monkeypatch.setenv(PAUSE_FILE_ENV, str(pause))
+    monkeypatch.setenv(USER_DATA_DIR_ENV, str(tmp_path))
     assert is_protection_paused() is False
 
 
@@ -56,7 +56,7 @@ def test_valid_signed_pause_is_honored(tmp_path: Path, monkeypatch: pytest.Monke
     secret = write_control_secret(tmp_path)
     future = int(time.time() * 1000) + 15 * 60 * 1000
     pause = write_signed_pause(tmp_path, secret=secret, paused=True, until_ms=future)
-    monkeypatch.setenv(PAUSE_FILE_ENV, str(pause))
+    monkeypatch.setenv(USER_DATA_DIR_ENV, str(tmp_path))
     assert is_protection_paused() is True
 
 
@@ -71,8 +71,6 @@ def test_secure_read_refuses_control_file_in_approved_folder(tmp_path: Path) -> 
     write_control_secret(user, secret)
     pause = write_signed_pause(user, secret=secret, paused=False, until_ms=None)
     env = guard_env_base(user, approved, secret=secret)
-    env["AGENTSHIELD_PROTECTION_PAUSE_FILE"] = str(pause)
-    env["AGENTSHIELD_APPROVED_DIRS_SNAPSHOT"] = str(write_signed_snapshot(user, secret, approved))
 
     control_copy = approved / "protection_pause.json"
     control_copy.write_text("{}", encoding="utf-8")
@@ -92,7 +90,6 @@ def test_hook_blocks_write_to_pause_file(tmp_path: Path) -> None:
     write_control_secret(user, secret)
     pause = write_signed_pause(user, secret=secret, paused=False, until_ms=None)
     env = guard_env_base(user, approved, secret=secret)
-    env["AGENTSHIELD_PROTECTION_PAUSE_FILE"] = str(pause)
     payload = {
         "hook_event_name": "PreToolUse",
         "tool_name": "Write",

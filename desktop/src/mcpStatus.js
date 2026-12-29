@@ -1,4 +1,5 @@
 import { readLastMcpActivity } from "./mcpAuditReader.js";
+import { mcpLogPaths } from "./userDataPaths.js";
 import {
   MCP_READY_DETAIL,
   runMcpHealthProbe,
@@ -65,14 +66,16 @@ export function buildMcpServiceSnapshot({
 export async function evaluateMcpStatus({
   userConfig,
   guardEnv,
+  userData,
   pythonPath,
   projectRoot,
   isolatedRuntime,
   spawnImpl,
 }) {
+  const logs = mcpLogPaths(userData);
   const activity = readLastMcpActivity({
-    auditLogPath: guardEnv.AGENTSHIELD_MCP_AUDIT_LOG,
-    sessionLogPath: guardEnv.AGENTSHIELD_MCP_SESSION_LOG,
+    auditLogPath: logs.auditLogPath,
+    sessionLogPath: logs.sessionLogPath,
   });
 
   const approvedDirs = Array.isArray(userConfig.approvedDirs) ? userConfig.approvedDirs : [];

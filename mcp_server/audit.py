@@ -12,9 +12,11 @@ AUDIT_LOG_ENV = "AGENTSHIELD_MCP_AUDIT_LOG"
 def default_audit_log_path(environ: dict[str, str] | os._Environ[str] | None = None) -> Path:
     env = os.environ if environ is None else environ
     raw = env.get(AUDIT_LOG_ENV)
-    if raw is None or not str(raw).strip():
-        return Path("agentshield_mcp_audit.log")
-    return Path(str(raw).strip())
+    if raw is not None and str(raw).strip():
+        return Path(str(raw).strip())
+    from agentshield_paths import mcp_audit_log_path
+
+    return mcp_audit_log_path(env)
 
 
 def append_audit_line(

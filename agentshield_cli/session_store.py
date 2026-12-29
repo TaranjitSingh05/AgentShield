@@ -20,9 +20,11 @@ _SESSION_ID_SAFE = re.compile(r"[^a-zA-Z0-9._-]+")
 def hook_state_dir(environ: dict[str, str] | os._Environ[str] | None = None) -> Path | None:
     env = os.environ if environ is None else environ
     raw = env.get(HOOK_STATE_DIR_ENV)
-    if raw is None or not str(raw).strip():
-        return None
-    return Path(str(raw).strip())
+    if raw is not None and str(raw).strip():
+        return Path(str(raw).strip())
+    from agentshield_paths import hook_state_dir as default_hook_state_dir
+
+    return default_hook_state_dir(env)
 
 
 def _session_path(session_id: str, environ: dict[str, str] | os._Environ[str] | None = None) -> Path | None:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from pathlib import Path
 from typing import Any, Mapping
 
 from agentshield_cli.action_gate import check_action_gate
@@ -199,17 +200,74 @@ def _blocked_control_mutation(
 ) -> str | None:
     if tool_name in {"Write", "Edit"}:
         path = str(tool_input.get("file_path") or "").strip()
-        if path and is_protected_control_path(path, environ=environ):
-            return "AgentShield control and log files cannot be modified through the hook"
+        if path:
+            if is_protected_control_path(path, environ=environ):
+                return "AgentShield control and log files cannot be modified through the hook"
+            if _is_claude_code_settings_path(path):
+                return "Claude Code settings (including AgentShield hooks) cannot be modified through the hook"
     if tool_name == "Bash":
         command = str(tool_input.get("command") or "")
-        pause_file = str(environ.get("AGENTSHIELD_PROTECTION_PAUSE_FILE") or "")
-        if pause_file and pause_file in command:
-            return "AgentShield pause state cannot be changed from a shell hook"
-        for marker in ("protection_pause.json", "control_secret", "action_guard_policy.json"):
-            if marker in command:
-                return "AgentShield control files cannot be modified through the hook"
+        if _bash_targets_protected_control(command, environ=environ):
+            return "AgentShield control files cannot be modified through the hook"
+        if _bash_targets_claude_code_settings(command):
+            return "Claude Code settings (including AgentShield hooks) cannot be modified through the hook"
     return None
+
+
+def _home_settings_candidates(home: str | None = None) -> list[Path]:
+    base = Path(home or os.path.expanduser("~")).resolve(strict=False)
+    return [base / ".claude" / "settings.json"]
+
+
+def _is_claude_code_settings_path(file_path: str) -> bool:
+    if not file_path:
+        return False
+    try:
+        resolved = Path(file_path).resolve(strict=False)
+    except OSError:
+        resolved = Path(file_path)
+    for candidate in _home_settings_candidates():
+        try:
+            if resolved == candidate.resolve(strict=False):
+                return True
+        except OSError:
+            if str(resolved).replace("\\", "/").lower().endswith("/.claude/settings.json"):
+                return True
+    normalized = str(resolved).replace("\\", "/").lower()
+    return normalized.endswith("/.claude/settings.json")
+
+
+def _bash_targets_claude_code_settings(command: str) -> bool:
+    lowered = str(command or "").lower()
+    if not lowered:
+        return False
+    markers = (
+        ".claude/settings.json",
+        ".claude\\settings.json",
+        "settings.json",
+    )
+    if any(marker in lowered for marker in markers[:2]):
+        return True
+    if "settings.json" in lowered and ".claude" in lowered:
+        return True
+    if "agentshield_cli" in lowered and "hook" in lowered and ("settings.json" in lowered or ".claude" in lowered):
+        return True
+    return False
+
+
+def _bash_targets_protected_control(command: str, *, environ: dict[str, str]) -> bool:
+    lowered = str(command or "").lower()
+    if not lowered:
+        return False
+    from agentshield_paths import user_data_dir
+
+    user_root = str(user_data_dir(environ).resolve()).lower()
+    if user_root and user_root in lowered:
+        return True
+    for marker in ("protection_pause.json", "control_secret", "action_guard_policy.json", "approved_dirs.snapshot.json"):
+        if marker in lowered:
+            return True
+    return False
 
 
 def _gate_for_tool(

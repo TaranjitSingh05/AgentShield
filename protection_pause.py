@@ -25,9 +25,11 @@ class ProtectionPauseState:
 def pause_file_path(environ: Mapping[str, str] | None = None) -> Path | None:
     env = os.environ if environ is None else environ
     raw = str(env.get(PAUSE_FILE_ENV, "")).strip()
-    if not raw:
-        return None
-    return Path(raw)
+    if raw:
+        return Path(raw)
+    from agentshield_paths import protection_pause_path
+
+    return protection_pause_path(env)
 
 
 def _validate_pause_payload(payload: dict, *, now_ms: int) -> ProtectionPauseState:

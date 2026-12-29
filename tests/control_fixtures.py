@@ -4,6 +4,7 @@ import json
 import time
 from pathlib import Path
 
+from agentshield_paths import USER_DATA_DIR_ENV
 from control_integrity import build_signed_envelope, sign_response_entry
 
 PAUSE_FILE_ENV = "AGENTSHIELD_PROTECTION_PAUSE_FILE"
@@ -53,8 +54,8 @@ def write_signed_snapshot(tmp_path: Path, secret: bytes, approved: Path) -> Path
 
 def guard_env_base(tmp_path: Path, approved: Path, *, secret: bytes) -> dict[str, str]:
     write_control_secret(tmp_path, secret)
-    snapshot = write_signed_snapshot(tmp_path, secret, approved)
-    policy = write_signed_policy(
+    write_signed_snapshot(tmp_path, secret, approved)
+    write_signed_policy(
         tmp_path,
         secret,
         {
@@ -66,16 +67,8 @@ def guard_env_base(tmp_path: Path, approved: Path, *, secret: bytes) -> dict[str
         },
     )
     return {
+        USER_DATA_DIR_ENV: str(tmp_path),
         "AGENTSHIELD_APPROVED_DIRS": str(approved),
-        "AGENTSHIELD_APPROVED_DIRS_SNAPSHOT": str(snapshot),
-        "AGENTSHIELD_PROTECTION_PAUSE_FILE": str(tmp_path / "protection_pause.json"),
-        "AGENTSHIELD_ACTION_GUARD_POLICY_FILE": str(policy),
-        "AGENTSHIELD_ACTION_APPROVALS_FILE": str(tmp_path / "action_approvals.json"),
-        "AGENTSHIELD_ACTION_DENYLIST_FILE": str(tmp_path / "action_guard_denylist.json"),
-        "AGENTSHIELD_MCP_AUDIT_LOG": str(tmp_path / "audit.log"),
-        "AGENTSHIELD_HOOK_STATE_DIR": str(tmp_path / "hook_state"),
-        "AGENTSHIELD_USER_CONFIG_FILE": str(tmp_path / "config.json"),
-        "AGENTSHIELD_INSTANCE_DIR": str(tmp_path / "instance"),
     }
 
 

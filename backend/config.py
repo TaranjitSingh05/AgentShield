@@ -36,9 +36,14 @@ def instance_dir() -> Path:
     """
 
     override = os.environ.get("AGENTSHIELD_INSTANCE_DIR", "").strip()
-    if not override:
+    if override:
+        return Path(override)
+    try:
+        from agentshield_paths import instance_dir as default_instance_dir
+
+        return default_instance_dir()
+    except OSError:
         return DEFAULT_INSTANCE_DIR
-    return Path(override)
 
 
 def default_database_path() -> Path:

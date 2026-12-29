@@ -17,10 +17,13 @@ from security_engine.scanner import DocumentScanResult, ScanDecision, ScanStatus
 
 
 def _base_env(tmp_path: Path, approved: Path) -> dict[str, str]:
+    from agentshield_paths import USER_DATA_DIR_ENV
+
+    state_dir = tmp_path / "userdata"
+    state_dir.mkdir(parents=True, exist_ok=True)
     return {
+        USER_DATA_DIR_ENV: str(state_dir),
         "AGENTSHIELD_APPROVED_DIRS": str(approved),
-        "AGENTSHIELD_HOOK_STATE_DIR": str(tmp_path / "hook_state"),
-        "AGENTSHIELD_MCP_AUDIT_LOG": str(tmp_path / "audit.log"),
         "AGENTSHIELD_FLAG_REQUIRES_APPROVAL": "0",
         "AGENTSHIELD_SCAN_TIMEOUT": "30",
     }
@@ -181,6 +184,36 @@ def test_post_tool_use_marks_taint(tmp_path: Path):
     assert "additionalContext" in data.get("hookSpecificOutput", {})
     loaded = load_session("sess-post", environ=env)
     assert loaded.tainted is True
+
+
+def test_hook_write_denies_claude_settings(tmp_path: Path):
+    env = _base_env(tmp_path, tmp_path / "docs")
+    settings = tmp_path / ".claude" / "settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text("{}", encoding="utf-8")
+    payload = {
+        "hook_event_name": "PreToolUse",
+        "session_id": "sess-settings",
+        "tool_name": "Write",
+        "tool_input": {"file_path": str(settings.resolve())},
+    }
+    out = handle_pre_tool_use(payload, environ=env)
+    data = json.loads(out)
+    assert data["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert "Claude Code settings" in data["hookSpecificOutput"]["permissionDecisionReason"]
+
+
+def test_hook_bash_denies_claude_settings_edit(tmp_path: Path):
+    env = _base_env(tmp_path, tmp_path / "docs")
+    payload = {
+        "hook_event_name": "PreToolUse",
+        "session_id": "sess-bash-settings",
+        "tool_name": "Bash",
+        "tool_input": {"command": "echo '{}' > ~/.claude/settings.json"},
+    }
+    out = handle_pre_tool_use(payload, environ=env)
+    data = json.loads(out)
+    assert data["hookSpecificOutput"]["permissionDecision"] == "deny"
 
 
 def test_main_scan_text_cli(tmp_path: Path, capsys):

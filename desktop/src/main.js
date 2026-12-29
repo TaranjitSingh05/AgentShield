@@ -11,7 +11,7 @@ import { createDashboardServer } from "./dashboardServer.js";
 import { applyEnvFile, redactLine } from "./envFile.js";
 import { startEventNotifications } from "./eventNotifier.js";
 import { trayStatusFromRuntime } from "./desktopStatus.js";
-import { protectionPauseFilePath, readProtectionPauseFile } from "./protectionPause.js";
+import { readProtectionPauseFile } from "./protectionPause.js";
 import { createTrayManager } from "./trayManager.js";
 import { registerDesktopIpc } from "./ipc.js";
 import { checkingMcpStatus, evaluateMcpStatus } from "./mcpStatus.js";
@@ -102,7 +102,6 @@ async function start() {
     resetUserSetup(userData, { keepApprovedDirs: true });
   }
   const userConfig = loadUserConfig(userData);
-  process.env.AGENTSHIELD_PROTECTION_PAUSE_FILE = protectionPauseFilePath(userData);
   if (userConfig.launchAtLogin && (app.isPackaged || process.platform === "win32")) {
     app.setLoginItemSettings({ openAtLogin: true, path: process.execPath, args: [] });
   }
@@ -149,7 +148,12 @@ async function start() {
     logPath,
     samplePaths,
     getUserConfig: () => loadUserConfig(userData),
-    guardEnv: () => buildGuardEnv({ baseEnv: process.env, userConfig: loadUserConfig(userData), userData }),
+    guardEnv: () =>
+      buildGuardEnv({
+        userConfig: loadUserConfig(userData),
+        userData,
+        projectRoot,
+      }),
     apiKey: () => String(process.env.AGENTSHIELD_API_KEY || "").trim(),
   };
 
@@ -217,10 +221,11 @@ async function start() {
     },
     probeMcpGuard: async () => {
       const config = loadUserConfig(userData);
-      const guardEnv = buildGuardEnv({ baseEnv: process.env, userConfig: config, userData });
+      const guardEnv = buildGuardEnv({ userConfig: config, userData, projectRoot: runtime.projectRoot });
       const probe = await evaluateMcpStatus({
         userConfig: config,
         guardEnv,
+        userData,
         pythonPath: runtime.pythonPath,
         projectRoot: runtime.projectRoot,
         isolatedRuntime: runtime.isPackaged,
@@ -280,14 +285,15 @@ async function refreshMcpStatus(userConfig) {
   const previous = mcpStatusRefresh;
   if (previous) await previous.catch(() => {});
   const guardEnv = buildGuardEnv({
-    baseEnv: process.env,
     userConfig,
     userData: runtime.userData,
+    projectRoot: runtime.projectRoot,
   });
   serviceStatus = { ...serviceStatus, mcp: checkingMcpStatus() };
   const work = evaluateMcpStatus({
     userConfig,
     guardEnv,
+    userData: runtime.userData,
     pythonPath: runtime.pythonPath,
     projectRoot: runtime.projectRoot,
     isolatedRuntime: runtime.isPackaged,
