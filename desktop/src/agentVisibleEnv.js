@@ -37,6 +37,7 @@ const CONTROL_PATH_ENV_VARS = new Set([
 
 const CONTROL_BASENAMES = [
   "control_secret",
+  "credentials.json",
   "protection_pause.json",
   "action_guard_policy.json",
   "action_guard_denylist.json",

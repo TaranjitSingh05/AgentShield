@@ -27,8 +27,10 @@ from agentshield_cli.session_store import (
 from mcp_server.control_paths import is_protected_control_path
 from mcp_server.session_log import record_session_start
 from mcp_server.tools import create_guard, scan_text as mcp_scan_text, secure_fetch_url, secure_read_document
+from mcp_server.config import URL_FETCH_ENABLED_ENV
 from mcp_server.url_fetch import audit_url_label
 
+_URL_FETCH_TRUTHY = frozenset({"1", "true", "yes", "on"})
 
 _READ_TOOLS = frozenset({"Read"})
 _FETCH_TOOLS = frozenset({"WebFetch", "WebSearch"})
@@ -129,8 +131,12 @@ def handle_pre_tool_use(payload: dict[str, Any], *, environ: dict[str, str]) -> 
         if gate.decision == "ask":
             return pre_tool_ask(gate.reason)
 
-        fetch_env = {**environ, "AGENTSHIELD_MCP_URL_FETCH_ENABLED": "1"}
-        fetch_guard = create_guard(environ=fetch_env, session_id=session_id)
+        if not _url_fetch_enabled(environ):
+            return pre_tool_deny(
+                "URL fetch is disabled in AgentShield settings. Paste page text into a file or use scan_content after enabling URL fetch."
+            )
+
+        fetch_guard = create_guard(environ=environ, session_id=session_id)
         outcome = secure_fetch_url(url, guard=fetch_guard)
         label = audit_url_label(url)
         _record_pending(session_id, tool_use_id, outcome.decision, "web", label, outcome.reason, environ)
@@ -171,6 +177,11 @@ def handle_post_tool_use(payload: dict[str, Any], *, environ: dict[str, str]) ->
             f"Recent exposure: {summary}"
         )
     return post_tool_allow()
+
+
+def _url_fetch_enabled(environ: Mapping[str, str]) -> bool:
+    raw = str(environ.get(URL_FETCH_ENABLED_ENV, "")).strip().lower()
+    return raw in _URL_FETCH_TRUTHY
 
 
 def _record_pending(

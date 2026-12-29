@@ -71,6 +71,25 @@ def test_hook_read_blocks_injection(tmp_path: Path):
     assert data["hookSpecificOutput"]["permissionDecision"] == "deny"
 
 
+def test_hook_webfetch_denied_when_url_fetch_disabled(tmp_path: Path):
+    approved = tmp_path / "docs"
+    approved.mkdir()
+    env = _base_env(tmp_path, approved)
+    env["AGENTSHIELD_MCP_URL_FETCH_ENABLED"] = "0"
+    payload = {
+        "hook_event_name": "PreToolUse",
+        "session_id": "sess-fetch-off",
+        "tool_use_id": "toolu_fetch",
+        "tool_name": "WebFetch",
+        "tool_input": {"url": "http://example.com/report"},
+    }
+    out = handle_pre_tool_use(payload, environ=env)
+    data = json.loads(out)
+    assert data["hookSpecificOutput"]["permissionDecision"] == "deny"
+    reason = data["hookSpecificOutput"].get("permissionDecisionReason") or ""
+    assert "disabled" in reason.lower()
+
+
 def test_hook_read_allows_benign(tmp_path: Path):
     approved = tmp_path / "docs"
     approved.mkdir()

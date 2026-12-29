@@ -21,6 +21,16 @@ test("buildToolServerEnv does not expose userData or control paths", () => {
   }
 });
 
+test("validateAgentVisibleEnv flags credentials.json in agent-visible values", () => {
+  const violations = validateAgentVisibleEnv(
+    {
+      AGENTSHIELD_APPROVED_DIRS: String.raw`C:\docs\credentials.json`,
+    },
+    path.join("C:", "hidden-agent-userdata-992"),
+  );
+  assert.ok(violations.some((item) => item.includes("credentials.json")));
+});
+
 test("validateAgentVisibleEnv catches leaked userData paths", () => {
   const userData = path.join("C:", "hidden-agent-userdata-991");
   const violations = validateAgentVisibleEnv(

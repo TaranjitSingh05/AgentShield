@@ -69,6 +69,8 @@ def _guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, enabled: bool = T
         "http://localhost/",
         "http://[::1]/",
         "http://169.254.169.254/",
+        "http://2130706433/",
+        "http://2852039166/",
         "ftp://example.com/page",
         "http://user:secret@example.com/",
         "javascript:alert(1)",
@@ -92,6 +94,33 @@ def test_fetch_blocks_redirect_to_loopback(monkeypatch: pytest.MonkeyPatch):
     result = fetch_url_bytes("http://example.com/start", limits=limits)
     assert isinstance(result, UrlFetchRefusal)
     assert "local" in result.reason or "not allowed" in result.reason
+
+
+def test_https_request_uses_resolved_ip_not_hostname(monkeypatch: pytest.MonkeyPatch):
+    """Pin the TCP/TLS peer to DNS results so rebinding after validation cannot reach loopback."""
+
+    limits = UrlFetchLimits(timeout_sec=5.0, max_bytes=4096, max_redirects=0)
+    pinned_ip = "93.184.216.34"
+    recorded: list[str] = []
+
+    def public_resolver(host, port):
+        del host, port
+        return (pinned_ip,)
+
+    def track_create_connection(address, *args, **kwargs):
+        del args, kwargs
+        recorded.append(address[0])
+        raise ConnectionRefusedError("stop after connect target recorded")
+
+    monkeypatch.setattr("mcp_server.url_fetch.socket.create_connection", track_create_connection)
+
+    result = fetch_url_bytes(
+        "https://example.com/page",
+        limits=limits,
+        resolve_host=public_resolver,
+    )
+    assert isinstance(result, UrlFetchRefusal)
+    assert recorded == [pinned_ip]
 
 
 def test_fetch_blocks_private_dns_resolution(monkeypatch: pytest.MonkeyPatch):

@@ -82,7 +82,7 @@ Official hook reference: [Claude Code hooks](https://code.claude.com/docs/en/hoo
 - Hooks use **`onFailure: "block"`** so a crashed, timed-out, or non-zero hook **does not** let the tool proceed (fail closed).
 - **`PreToolUse`** decisions use `hookSpecificOutput.permissionDecision` of `deny` or `ask` (see Anthropic docs).
 - **`Read`**: scans bytes from **approved folders only** (same rules as MCP). **Block**, **flag** (when flags are refused), **failed**, and **refused** scans → **deny**.
-- **`WebFetch`**: AgentShield fetches and scans the URL inside the hook (SSRF-hardened fetcher). Unsafe content → **deny**.
+- **`WebFetch`**: When **URL fetch** is enabled in Settings, AgentShield fetches and scans the URL inside the hook (SSRF-hardened fetcher). Unsafe content → **deny**. If URL fetch is off, the hook **denies** `WebFetch` (same default as MCP `secure_fetch_url`).
 - **`PostToolUse`**: records session **taint** after reads/fetches so later **Bash / Write / Edit** (and outbound-class actions) can be **denied** or **escalated to `ask`** per your action-guard policy in Settings.
 - The desktop app shows the **exact JSON** first, backs up the settings file, and asks for confirmation. **Uninstall** removes only AgentShield hook entries.
 

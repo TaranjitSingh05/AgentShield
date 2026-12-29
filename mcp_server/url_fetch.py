@@ -120,6 +120,15 @@ def validate_public_http_url(url: str) -> str | UrlFetchRefusal:
     if not host:
         return UrlFetchRefusal("url missing host")
     host_lower = host.strip().lower().rstrip(".")
+    if host_lower.isdigit():
+        try:
+            packed = int(host_lower, 10)
+            if 0 <= packed <= 0xFFFFFFFF:
+                if _ip_blocked(ipaddress.ip_address(packed)):
+                    return UrlFetchRefusal("local or non-public addresses are not allowed")
+        except ValueError:
+            pass
+        return UrlFetchRefusal("numeric host labels are not allowed")
     if host_lower in {"localhost", "localhost.localdomain"}:
         return UrlFetchRefusal("local addresses are not allowed")
     if host_lower.endswith(".localhost") or host_lower.endswith(".local"):
@@ -175,11 +184,15 @@ def _request_bytes(
         "Connection": "close",
     }
 
+    connect_host = ips[0]
     if parsed.scheme == "https":
         context = ssl.create_default_context()
+        raw_sock = socket.create_connection((connect_host, port), timeout=timeout)
+        ssl_sock = context.wrap_socket(raw_sock, server_hostname=host)
         conn = http.client.HTTPSConnection(host, port, timeout=timeout, context=context)
+        conn.sock = ssl_sock
     else:
-        conn = http.client.HTTPConnection(ips[0], port, timeout=timeout)
+        conn = http.client.HTTPConnection(connect_host, port, timeout=timeout)
         headers["Host"] = host
 
     try:
