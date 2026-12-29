@@ -99,7 +99,10 @@ test("attachBackendLogs and stopBackend control the child process", async () => 
     windowsHide: true,
     stdio: "ignore",
   });
-  await stopBackend(sleeper);
+  await Promise.race([
+    new Promise((resolve) => sleeper.once("exit", resolve)),
+    stopBackend(sleeper),
+  ]);
   assert.notEqual(sleeper.exitCode, null);
 });
 

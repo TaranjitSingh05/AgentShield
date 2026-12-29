@@ -23,6 +23,7 @@ from security_engine.scanner import (
     scan_plain_text,
 )
 
+from approved_folder_policy import SECRET_FILE_READ_REASON, is_secret_like_name, is_secret_like_path
 from mcp_server.audit import append_audit_line, default_audit_log_path
 from mcp_server.config import McpGuardSettings, load_settings
 from mcp_server.files import (
@@ -188,6 +189,21 @@ def secure_read_document(path: str | Path, *, guard: McpGuard | None = None) -> 
             decision="refused",
             risk_score=None,
             reason="AgentShield control files cannot be read through the guard",
+        )
+        _audit(
+            g,
+            tool="secure_read_document",
+            source_type="file",
+            source_label=file_label,
+            outcome=outcome,
+        )
+        return outcome
+
+    if is_secret_like_path(target):
+        outcome = SecureReadOutcome(
+            decision="refused",
+            risk_score=None,
+            reason=SECRET_FILE_READ_REASON,
         )
         _audit(
             g,
@@ -540,8 +556,14 @@ def list_approved_documents(*, guard: McpGuard | None = None) -> tuple[ApprovedF
             continue
         for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
             current = Path(dirpath)
-            dirnames[:] = [d for d in dirnames if not _is_reparse(current / d)]
+            dirnames[:] = [
+                d
+                for d in dirnames
+                if not _is_reparse(current / d) and not is_secret_like_name(d)
+            ]
             for name in filenames:
+                if is_secret_like_name(name):
+                    continue
                 file_path = current / name
                 if _is_reparse(file_path):
                     continue

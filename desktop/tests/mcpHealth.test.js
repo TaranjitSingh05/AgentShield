@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { healthProbeArgs, validateApprovedDirs } from "../src/mcpHealth.js";
 import { runMcpHealthProbe } from "../src/mcpHealth.js";
@@ -9,9 +12,14 @@ test("health probe uses module entrypoint", () => {
 });
 
 test("validateApprovedDirs accepts only existing directories", () => {
-  const result = validateApprovedDirs([process.cwd()]);
-  assert.equal(result.valid.length, 1);
-  assert.equal(result.issues.length, 0);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agentshield-valid-"));
+  try {
+    const result = validateApprovedDirs([dir]);
+    assert.equal(result.valid.length, 1);
+    assert.equal(result.issues.length, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
   const missing = validateApprovedDirs(["C:\\definitely-not-a-real-folder-agentshield"]);
   assert.equal(missing.valid.length, 0);
   assert.ok(missing.issues.length > 0);

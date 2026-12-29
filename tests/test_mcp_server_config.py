@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
+import pytest
+
+from agentshield_paths import USER_DATA_DIR_ENV, approved_dirs_snapshot_path
 from mcp_server.config import (
     APPROVED_DIRS_ENV,
     FLAG_REQUIRES_APPROVAL_ENV,
@@ -85,6 +89,34 @@ def test_numeric_overrides_when_valid(monkeypatch):
     assert settings.max_tool_result_chars == 1000
     assert settings.max_concurrent_scans == 2
     assert settings.max_list_files == 50
+
+
+def test_signed_snapshot_overrides_env_when_user_data_not_isolated(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    """Documents production precedence: signed snapshot beats AGENTSHIELD_APPROVED_DIRS."""
+
+    snap = approved_dirs_snapshot_path()
+    if not snap.is_file():
+        pytest.skip("No real AgentShield approved_dirs.snapshot.json on this machine")
+    only_env = tmp_path / "env-only-approved"
+    only_env.mkdir()
+    monkeypatch.delenv(USER_DATA_DIR_ENV, raising=False)
+    monkeypatch.setenv(APPROVED_DIRS_ENV, str(only_env))
+    settings = load_settings()
+    assert str(only_env) not in settings.approved_dir_strings
+    assert settings.approved_dir_strings
+
+
+def test_isolated_user_data_uses_env_dirs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    """Autouse fixture should keep tests off the real snapshot (see conftest.py)."""
+
+    a = tmp_path / "a"
+    a.mkdir()
+    monkeypatch.setenv(APPROVED_DIRS_ENV, str(a))
+    settings = load_settings()
+    assert settings.approved_dir_strings == (str(a),)
 
 
 def test_settings_repr_never_includes_api_key_material():

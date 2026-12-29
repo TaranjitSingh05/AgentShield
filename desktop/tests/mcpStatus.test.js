@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { MCP_READY_DETAIL } from "../src/mcpHealth.js";
 import { buildMcpServiceSnapshot } from "../src/mcpStatus.js";
 
 test("buildMcpServiceSnapshot reports ready when probe and folders pass", () => {
+  const approvedDir = fs.mkdtempSync(path.join(os.tmpdir(), "agentshield-mcp-status-"));
   const snapshot = buildMcpServiceSnapshot({
-    userConfig: { setupComplete: true, approvedDirs: [process.cwd()] },
+    userConfig: { setupComplete: true, approvedDirs: [approvedDir] },
     guardEnv: {},
     probeResult: {
       ok: true,

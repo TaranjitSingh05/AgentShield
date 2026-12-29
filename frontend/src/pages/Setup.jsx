@@ -75,6 +75,10 @@ export function Setup() {
   async function addFolder() {
     setError("");
     const picked = await bridge.pickApprovedFolder();
+    if (picked.error) {
+      setError(picked.error);
+      return;
+    }
     if (picked.canceled || !picked.path) return;
     if (folders.includes(picked.path)) {
       setError("That folder is already on the list.");

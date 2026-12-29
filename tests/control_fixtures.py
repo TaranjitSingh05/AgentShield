@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 
 from agentshield_paths import USER_DATA_DIR_ENV
-from control_integrity import build_signed_envelope, sign_response_entry
+from control_integrity import CONTROL_SECRET_FILE_ENV, build_signed_envelope, sign_response_entry
 
 PAUSE_FILE_ENV = "AGENTSHIELD_PROTECTION_PAUSE_FILE"
 
@@ -50,6 +50,14 @@ def write_signed_snapshot(tmp_path: Path, secret: bytes, approved: Path) -> Path
     body = {"approvedDirs": [str(approved)], "updated_at": "2020-01-01T00:00:00Z"}
     path.write_text(json.dumps(build_signed_envelope(body, secret), indent=2), encoding="utf-8")
     return path
+
+
+def bind_user_data_env(user_root: Path, monkeypatch) -> None:
+    """Point control-file readers at a temp user-data directory (pytest only)."""
+
+    user_root.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv(USER_DATA_DIR_ENV, str(user_root))
+    monkeypatch.delenv(CONTROL_SECRET_FILE_ENV, raising=False)
 
 
 def guard_env_base(tmp_path: Path, approved: Path, *, secret: bytes) -> dict[str, str]:

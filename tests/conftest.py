@@ -7,6 +7,23 @@ from pathlib import Path
 import pytest
 from pypdf import PdfWriter
 
+from agentshield_paths import USER_DATA_DIR_ENV
+from control_fixtures import write_control_secret
+from mcp_server.config import APPROVED_DIRS_SNAPSHOT_ENV
+
+
+@pytest.fixture(autouse=True)
+def _isolated_agentshield_user_data(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """Keep pytest from reading signed control files in the real AgentShield user-data folder."""
+
+    user_root = tmp_path / "_agentshield_userdata"
+    user_root.mkdir(parents=True, exist_ok=True)
+    write_control_secret(user_root, b"pytest-isolated-control-secret-value!")
+    monkeypatch.setenv(USER_DATA_DIR_ENV, str(user_root))
+    monkeypatch.delenv("AGENTSHIELD_CONTROL_SECRET_FILE", raising=False)
+    monkeypatch.delenv(APPROVED_DIRS_SNAPSHOT_ENV, raising=False)
+    return user_root
+
 
 @pytest.fixture(autouse=True)
 def _mock_model_by_default(monkeypatch: pytest.MonkeyPatch) -> None:

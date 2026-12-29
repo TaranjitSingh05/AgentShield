@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
+
+import { validateApprovedDirs as assessApprovedDirs } from "./approvedFolderPolicy.js";
 
 export const MCP_READY_DETAIL =
   "Ready: started automatically by your AI tool when it connects.";
@@ -26,23 +27,7 @@ export function buildMcpChildEnv({ env, projectRoot, isolatedRuntime = false }) 
 }
 
 export function validateApprovedDirs(approvedDirs) {
-  const valid = [];
-  const issues = [];
-  for (const entry of approvedDirs || []) {
-    const dir = String(entry || "").trim();
-    if (!dir) continue;
-    try {
-      const stats = fs.statSync(dir);
-      if (!stats.isDirectory()) {
-        issues.push(`Not a folder: ${dir}`);
-        continue;
-      }
-      valid.push(path.resolve(dir));
-    } catch {
-      issues.push(`Folder not found: ${dir}`);
-    }
-  }
-  return { valid, issues };
+  return assessApprovedDirs(approvedDirs);
 }
 
 function spawnProbe({ pythonPath, projectRoot, env, isolatedRuntime, spawnImpl }) {

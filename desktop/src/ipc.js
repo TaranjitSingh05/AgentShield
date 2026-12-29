@@ -26,6 +26,7 @@ import {
   writeProtectionPauseFile,
 } from "./protectionPause.js";
 import { mergeNotificationSettings } from "./notificationPolicy.js";
+import { assessFolderForApproval } from "./approvedFolderPolicy.js";
 import { loadUserConfig, resetUserSetup, saveUserConfig } from "./userConfig.js";
 import {
   connectAiTool,
@@ -167,7 +168,12 @@ export function registerDesktopIpc(ctx) {
       properties: ["openDirectory", "dontAddToRecent"],
     });
     if (result.canceled || !result.filePaths?.length) return { canceled: true, path: "" };
-    return { canceled: false, path: path.resolve(result.filePaths[0]) };
+    const picked = path.resolve(result.filePaths[0]);
+    const assessment = assessFolderForApproval(picked);
+    if (!assessment.ok) {
+      return { canceled: true, path: "", error: assessment.message };
+    }
+    return { canceled: false, path: picked };
   });
 
   ipcMain.handle("agentshield:pickWatchedFolder", async () => {
@@ -196,6 +202,12 @@ export function registerDesktopIpc(ctx) {
       : [];
     if (dirs.length === 0) {
       return { ok: false, error: "Choose at least one folder your assistant may read." };
+    }
+    for (const dir of dirs) {
+      const assessment = assessFolderForApproval(dir);
+      if (!assessment.ok) {
+        return { ok: false, error: assessment.message };
+      }
     }
     const saved = saveUserConfig(ctx.userData, { setupComplete: true, approvedDirs: dirs });
     await ctx.restartGuardServices(saved);

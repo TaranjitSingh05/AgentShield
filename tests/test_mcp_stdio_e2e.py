@@ -9,6 +9,9 @@ from pathlib import Path
 
 import pytest
 
+from agentshield_paths import USER_DATA_DIR_ENV
+from control_fixtures import write_control_secret
+from control_integrity import CONTROL_SECRET_FILE_ENV
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters, get_default_environment
 
@@ -20,7 +23,12 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
 def _server_env(tmp_path: Path, approved: Path) -> dict[str, str]:
+    user_root = tmp_path / "mcp_stdio_userdata"
+    user_root.mkdir(parents=True, exist_ok=True)
+    write_control_secret(user_root, b"stdio-e2e-control-secret-value!")
     env = get_default_environment()
+    env[USER_DATA_DIR_ENV] = str(user_root)
+    env[CONTROL_SECRET_FILE_ENV] = str(user_root / "control_secret")
     env["AGENTSHIELD_APPROVED_DIRS"] = str(approved)
     env["AGENTSHIELD_MCP_AUDIT_LOG"] = str(tmp_path / "audit.log")
     env["AGENTSHIELD_SCAN_TIMEOUT"] = "120"
