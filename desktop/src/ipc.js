@@ -10,6 +10,8 @@ import {
   cursorMcpConfigPath,
   mergeToolConfig,
 } from "./toolConfigs.js";
+import { listPendingApprovals, resolveApproval } from "./approvals.js";
+import { DEFAULT_ACTION_GUARD, mergeUserConfigActionGuard } from "./actionGuard.js";
 import { loadUserConfig, resetUserSetup, saveUserConfig } from "./userConfig.js";
 
 export function registerDesktopIpc(ctx) {
@@ -19,6 +21,7 @@ export function registerDesktopIpc(ctx) {
       setupComplete: config.setupComplete,
       approvedDirs: config.approvedDirs,
       mcpUrlFetchEnabled: Boolean(config.mcpUrlFetchEnabled),
+      actionGuard: config.actionGuard,
     };
   });
 
@@ -122,6 +125,43 @@ export function registerDesktopIpc(ctx) {
     writeConfigFile(configPath, next);
     return { ok: true, configPath, backupPath: backup };
   });
+
+  ipcMain.handle("agentshield:listPendingApprovals", () => {
+    return { ok: true, pending: listPendingApprovals(ctx.userData) };
+  });
+
+  ipcMain.handle("agentshield:resolveApproval", (_event, payload) => {
+    const id = String(payload?.id || "").trim();
+    const mode = String(payload?.mode || "").trim().toLowerCase();
+    if (!id) return { ok: false, error: "Missing approval id." };
+    let decision = "denied";
+    let alwaysDeny = false;
+    if (mode === "approve" || mode === "approve_once") {
+      decision = "approved";
+    } else if (mode === "always_deny") {
+      decision = "denied";
+      alwaysDeny = true;
+    } else if (mode === "deny") {
+      decision = "denied";
+    } else {
+      return { ok: false, error: "mode must be approve_once, deny, or always_deny" };
+    }
+    const resolved = resolveApproval(ctx.userData, id, { decision, alwaysDeny });
+    return resolved ? { ok: true } : { ok: false, error: "Approval request not found." };
+  });
+
+  ipcMain.handle("agentshield:saveActionGuard", async (_event, { actionGuard }) => {
+    const current = loadUserConfig(ctx.userData);
+    const nextPolicy = mergeUserConfigActionGuard({ actionGuard });
+    const saved = saveUserConfig(ctx.userData, { ...current, actionGuard: nextPolicy });
+    await ctx.refreshMcpStatus(saved);
+    return { ok: true, actionGuard: saved.actionGuard };
+  });
+
+  ipcMain.handle("agentshield:getActionGuardDefaults", () => ({
+    ok: true,
+    defaults: DEFAULT_ACTION_GUARD,
+  }));
 
   ipcMain.handle("agentshield:runSelfTest", async () => {
     try {

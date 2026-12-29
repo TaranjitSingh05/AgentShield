@@ -5,6 +5,14 @@ const SOURCE_HEADING = {
   text: "Text",
   email: "Email",
   listing: "Folder listing",
+  send_email: "Action: email",
+  upload_or_post_data: "Action: upload",
+  run_command: "Action: command",
+  delete_or_modify_files: "Action: files",
+  install_software: "Action: install",
+  make_payment: "Action: payment",
+  share_credentials: "Action: credentials",
+  other: "Action: other",
 };
 
 export function mcpSourceHeading(sourceType) {
@@ -14,9 +22,20 @@ export function mcpSourceHeading(sourceType) {
 
 export function mcpActivitySummary(row) {
   if (!row) return "AI tool check";
-  const heading = mcpSourceHeading(row.sourceType);
+  const tool = String(row.tool || "").toLowerCase();
+  const heading =
+    tool === "check_action"
+      ? mcpSourceHeading(row.sourceType)
+      : mcpSourceHeading(row.sourceType);
   const label = row.sourceLabel && row.sourceLabel !== "-" ? row.sourceLabel : heading;
   const decision = String(row.decision || "").toLowerCase();
+  if (tool === "check_action") {
+    if (decision === "allow") return `Action guard: ${label} — allowed.`;
+    if (decision === "deny") return `Action guard: ${label} — denied.`;
+    if (decision === "pending") return `Action guard: ${label} — waiting for approval.`;
+    if (decision === "refused") return `Action guard: ${label} — refused.`;
+    return `Action guard: ${label}`;
+  }
   if (decision === "allow" || decision === "ok") {
     return `${heading}: ${label} — allowed through the MCP guard.`;
   }

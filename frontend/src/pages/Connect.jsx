@@ -3,7 +3,7 @@ import { desktopBridge } from "../domain/desktop.js";
 import { PlainText } from "../components/PlainText.jsx";
 
 const WARNING =
-  "AgentShield protects only documents read through its tools. Turn off or restrict your assistant's other file-reading, browser, and shell tools—or the model can skip this checkpoint.";
+  "AgentShield protects only what your assistant routes through its MCP tools. Turn off or restrict other file-reading, browser, and shell tools—or the model can skip the document checkpoint. The action guard (check_action) works the same way: a cooperating agent is protected; a hostile or unconfigured agent can bypass it.";
 
 export function Connect() {
   const bridge = desktopBridge();

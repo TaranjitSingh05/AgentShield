@@ -1,12 +1,22 @@
 import path from "node:path";
+import {
+  approvalsFilePath,
+  denylistFilePath,
+  policyFilePath,
+  writeActionGuardPolicyFile,
+} from "./actionGuard.js";
 
 export function buildGuardEnv({ baseEnv, userConfig, userData }) {
   const approvedDirs = Array.isArray(userConfig.approvedDirs) ? userConfig.approvedDirs : [];
+  writeActionGuardPolicyFile(userData, userConfig.actionGuard || {});
   return {
     ...baseEnv,
     AGENTSHIELD_APPROVED_DIRS: approvedDirs.join(path.delimiter),
     AGENTSHIELD_MCP_AUDIT_LOG: path.join(userData, "logs", "mcp_audit.log"),
     AGENTSHIELD_MCP_SESSION_LOG: path.join(userData, "logs", "mcp_session.log"),
     AGENTSHIELD_MCP_URL_FETCH_ENABLED: userConfig.mcpUrlFetchEnabled ? "1" : "0",
+    AGENTSHIELD_ACTION_GUARD_POLICY_FILE: policyFilePath(userData),
+    AGENTSHIELD_ACTION_APPROVALS_FILE: approvalsFilePath(userData),
+    AGENTSHIELD_ACTION_DENYLIST_FILE: denylistFilePath(userData),
   };
 }

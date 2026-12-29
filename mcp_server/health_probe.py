@@ -27,6 +27,7 @@ _EXPECTED_TOOLS = frozenset(
         "scan_content",
         "secure_fetch_url",
         "list_approved_documents",
+        "check_action",
     }
 )
 

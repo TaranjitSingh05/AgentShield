@@ -39,5 +39,6 @@ def test_health_probe_lists_tools_and_scans(tmp_path: Path):
         "scan_content",
         "secure_fetch_url",
         "list_approved_documents",
+        "check_action",
     }
     assert payload["scan_decision"] == "allow"

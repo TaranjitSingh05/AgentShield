@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { DEFAULT_ACTION_GUARD, mergeUserConfigActionGuard, writeActionGuardPolicyFile } from "./actionGuard.js";
 
 const CONFIG_FILE = "config.json";
 
@@ -8,7 +9,12 @@ export function configPath(userData) {
 }
 
 export function defaultUserConfig() {
-  return { setupComplete: false, approvedDirs: [], mcpUrlFetchEnabled: false };
+  return {
+    setupComplete: false,
+    approvedDirs: [],
+    mcpUrlFetchEnabled: false,
+    actionGuard: { ...DEFAULT_ACTION_GUARD },
+  };
 }
 
 export function loadUserConfig(userData) {
@@ -23,6 +29,7 @@ export function loadUserConfig(userData) {
       setupComplete: Boolean(raw.setupComplete),
       approvedDirs: approvedDirs.map((entry) => path.resolve(entry.trim())),
       mcpUrlFetchEnabled: Boolean(raw.mcpUrlFetchEnabled),
+      actionGuard: mergeUserConfigActionGuard(raw),
     };
   } catch {
     return defaultUserConfig();
@@ -36,9 +43,11 @@ export function saveUserConfig(userData, config) {
       ? config.approvedDirs.map((entry) => path.resolve(String(entry)))
       : [],
     mcpUrlFetchEnabled: Boolean(config.mcpUrlFetchEnabled),
+    actionGuard: mergeUserConfigActionGuard(config),
   };
   fs.mkdirSync(userData, { recursive: true });
   fs.writeFileSync(configPath(userData), JSON.stringify(next, null, 2), "utf8");
+  writeActionGuardPolicyFile(userData, next.actionGuard);
   return next;
 }
 
@@ -46,6 +55,7 @@ export function saveUserConfig(userData, config) {
 export function resetUserSetup(userData, { keepApprovedDirs = true } = {}) {
   const current = loadUserConfig(userData);
   return saveUserConfig(userData, {
+    ...current,
     setupComplete: false,
     approvedDirs: keepApprovedDirs ? current.approvedDirs : [],
   });

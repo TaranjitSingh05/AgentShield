@@ -15,7 +15,12 @@ export function parseMcpAuditLines(text) {
     if (!trimmed) continue;
     const parts = trimmed.split("\t");
     if (parts.length < 4) continue;
-    if (parts.length >= 6 && KNOWN_SOURCE_TYPES.has(parts[2].trim().toLowerCase())) {
+    const toolName = parts[1].trim().toLowerCase();
+    const sourceToken = parts[2].trim().toLowerCase();
+    if (
+      parts.length >= 6 &&
+      (KNOWN_SOURCE_TYPES.has(sourceToken) || toolName === "check_action")
+    ) {
       const [timestamp, tool, sourceType, sourceLabel, decision, riskScore = ""] = parts;
       rows.push({
         timestamp: timestamp.trim(),

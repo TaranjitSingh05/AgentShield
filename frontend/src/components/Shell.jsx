@@ -17,7 +17,10 @@ const WATCH = [
   { name: "quarantine", hash: "#/quarantine", label: "Quarantine", icon: "quarantine" },
 ];
 
-const DESKTOP = [{ name: "connect", hash: "#/connect", label: "Connect AI tools", icon: "connect" }];
+const DESKTOP = [
+  { name: "approvals", hash: "#/approvals", label: "Approvals", icon: "alert" },
+  { name: "connect", hash: "#/connect", label: "Connect AI tools", icon: "connect" },
+];
 
 const MORE = [{ name: "advanced", hash: "#/advanced", label: "Advanced", icon: "advanced" }];
 
@@ -189,7 +192,9 @@ export function Shell({ route, children }) {
 }
 
 function NavLink({ link, route }) {
-  const current = route.name === link.name || (link.name === "advanced" && ["research", "settings"].includes(route.name));
+  const current =
+    route.name === link.name ||
+    (link.name === "advanced" && ["research", "settings"].includes(route.name));
   return (
     <a href={link.hash} aria-current={current ? "page" : undefined}>
       <Icon name={link.icon} />

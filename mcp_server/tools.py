@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import stat
 import threading
+import uuid
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from dataclasses import dataclass
@@ -31,7 +32,9 @@ from mcp_server.files import (
     read_regular_file,
     suffix_supported,
 )
+from mcp_server.check_action_tool import CheckActionOutcome, check_action as run_check_action
 from mcp_server.guards import sanitize_scan_filename, structural_file_check
+from mcp_server.session_action_state import SessionActionState
 from mcp_server.paths import PathRefusal, check_requested_path
 from mcp_server.source_types import normalize_audit_source_type, normalize_content_source_type
 from mcp_server.url_fetch import (
@@ -68,6 +71,8 @@ class McpGuard:
     scan_plain_text_fn: ScanPlainTextFn
     scan_semaphore: threading.Semaphore
     fetch_url_fn: FetchUrlFn
+    session: SessionActionState
+    environ: Mapping[str, str]
 
 
 @dataclass(frozen=True)
@@ -121,16 +126,21 @@ def create_guard(
     scan_document_fn: ScanDocumentFn | None = None,
     scan_plain_text_fn: ScanPlainTextFn | None = None,
     fetch_url_fn: FetchUrlFn | None = None,
+    session_id: str | None = None,
 ) -> McpGuard:
-    resolved_settings = settings if settings is not None else load_settings(environ)
+    env_map = dict(os.environ if environ is None else environ)
+    resolved_settings = settings if settings is not None else load_settings(env_map)
     workers = resolved_settings.max_concurrent_scans
+    sid = session_id or str(uuid.uuid4())
     return McpGuard(
         settings=resolved_settings,
-        audit_log_path=audit_log_path or default_audit_log_path(os.environ if environ is None else environ),
+        audit_log_path=audit_log_path or default_audit_log_path(env_map),
         scan_document_fn=scan_document_fn or scan_document,
         scan_plain_text_fn=scan_plain_text_fn or scan_plain_text,
         scan_semaphore=threading.Semaphore(workers),
         fetch_url_fn=fetch_url_fn or _default_fetch_url,
+        session=SessionActionState(session_id=sid),
+        environ=env_map,
     )
 
 
@@ -252,6 +262,7 @@ def secure_read_document(path: str | Path, *, guard: McpGuard | None = None) -> 
         source_type="file",
         source_label=file_label,
         outcome=outcome,
+        content_delivered=True,
     )
     return outcome
 
@@ -416,7 +427,41 @@ def secure_fetch_url(url: str, *, guard: McpGuard | None = None) -> SecureFetchO
         text=_UNTRUSTED_PREFIX + text,
         safe_to_use=True,
     )
+    _audit(
+        g,
+        tool="secure_fetch_url",
+        source_type="web",
+        source_label=label,
+        outcome=outcome,
+        content_delivered=True,
+    )
     return outcome
+
+
+def check_action(
+    action_type: str,
+    target: str,
+    summary: str,
+    *,
+    guard: McpGuard | None = None,
+    poll_interval_sec: float = 0.25,
+) -> CheckActionOutcome:
+    """Ask whether a sensitive action may proceed under session taint policy."""
+
+    g = _require_guard(guard)
+
+    def audit_action(*, tool: str, action_type: str, target: str, outcome: CheckActionOutcome) -> None:
+        _audit_action(g, action_type=action_type, target=target, outcome=outcome)
+
+    return run_check_action(
+        action_type,
+        target,
+        summary,
+        session=g.session,
+        audit_fn=audit_action,
+        environ=g.environ,
+        poll_interval_sec=poll_interval_sec,
+    )
 
 
 def list_approved_documents(*, guard: McpGuard | None = None) -> tuple[ApprovedFileEntry, ...]:
@@ -604,6 +649,7 @@ def _audit(
     source_type: str,
     source_label: str,
     outcome: SecureReadOutcome | ScanTextOutcome | SecureFetchOutcome,
+    content_delivered: bool = False,
 ) -> None:
     try:
         append_audit_line(
@@ -613,6 +659,34 @@ def _audit(
             source_label=_sanitize_source_label(source_label),
             decision=outcome.decision,
             risk_score=outcome.risk_score,
+        )
+    except OSError:
+        pass
+    if tool != "check_action":
+        guard.session.record_exposure(
+            decision=outcome.decision,
+            source_type=source_type,
+            source_label=source_label,
+            reason=getattr(outcome, "reason", "") or outcome.decision,
+            content_delivered=content_delivered,
+        )
+
+
+def _audit_action(
+    guard: McpGuard,
+    *,
+    action_type: str,
+    target: str,
+    outcome: CheckActionOutcome,
+) -> None:
+    try:
+        append_audit_line(
+            guard.audit_log_path,
+            tool="check_action",
+            source_type=action_type[:64],
+            source_label=_sanitize_source_label(target),
+            decision=outcome.decision,
+            risk_score=None,
         )
     except OSError:
         pass

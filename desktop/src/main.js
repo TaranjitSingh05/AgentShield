@@ -8,6 +8,7 @@ import { chooseStartRoute, shouldResetSetup } from "./cli.js";
 import { launchBackend, stopBackend, pickPort } from "./backendProcess.js";
 import { createDashboardServer } from "./dashboardServer.js";
 import { applyEnvFile, redactLine } from "./envFile.js";
+import { startApprovalNotifications } from "./approvalNotifier.js";
 import { registerDesktopIpc } from "./ipc.js";
 import { checkingMcpStatus, evaluateMcpStatus } from "./mcpStatus.js";
 import {
@@ -42,6 +43,7 @@ let mainWindow = null;
 let shuttingDown = false;
 let serviceStatus = initialServiceStatus();
 let runtime = null;
+let stopApprovalNotifications = null;
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -183,7 +185,14 @@ async function start() {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show();
   });
   const startRoute = chooseStartRoute(userConfig);
-  await mainWindow.loadURL(`${address.url.replace(/\/$/, "")}/${startRoute}`);
+  const dashBase = address.url.replace(/\/$/, "");
+  await mainWindow.loadURL(`${dashBase}/${startRoute}`);
+  if (stopApprovalNotifications) stopApprovalNotifications();
+  stopApprovalNotifications = startApprovalNotifications({
+    userData,
+    mainWindow,
+    dashboardOrigin: new URL(dashBase).origin,
+  });
 }
 
 async function startBackend() {
@@ -265,6 +274,10 @@ function sameOrigin(url, origin) {
 }
 
 async function shutdown() {
+  if (stopApprovalNotifications) {
+    stopApprovalNotifications();
+    stopApprovalNotifications = null;
+  }
   serviceStatus = markStopped("backend", markStopped("mcp", serviceStatus));
   const apiChild = backend;
   backend = null;

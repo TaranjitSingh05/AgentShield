@@ -23,19 +23,51 @@ export function Settings({ embedded = false }) {
   const [urlFetchEnabled, setUrlFetchEnabled] = useState(false);
   const [urlFetchBusy, setUrlFetchBusy] = useState(false);
   const [urlFetchMessage, setUrlFetchMessage] = useState("");
+  const [actionGuard, setActionGuard] = useState(null);
+  const [actionGuardBusy, setActionGuardBusy] = useState(false);
+  const [actionGuardMessage, setActionGuardMessage] = useState("");
   const bridge = desktopBridge();
 
   useEffect(() => {
     if (!bridge) return undefined;
     let active = true;
     bridge.getSetupState().then((state) => {
-      if (active) setUrlFetchEnabled(Boolean(state?.mcpUrlFetchEnabled));
+      if (active) {
+        setUrlFetchEnabled(Boolean(state?.mcpUrlFetchEnabled));
+        if (state?.actionGuard) setActionGuard(state.actionGuard);
+      }
     });
     return () => {
       active = false;
     };
   }, [bridge]);
   const options = strategyOptions(metaState.data);
+
+  const EFFECT_OPTIONS = [
+    { value: "allow", label: "Allow" },
+    { value: "require_approval", label: "Require approval" },
+    { value: "deny", label: "Deny" },
+  ];
+
+  async function saveActionGuard(next) {
+    if (!bridge) return;
+    setActionGuardBusy(true);
+    setActionGuardMessage("");
+    setFormError("");
+    try {
+      const result = await bridge.saveActionGuard(next);
+      if (!result?.ok) {
+        setFormError("Action guard settings could not be saved.");
+        return;
+      }
+      setActionGuard(result.actionGuard);
+      setActionGuardMessage("Action guard policy saved.");
+    } catch {
+      setFormError("Action guard settings could not be saved.");
+    } finally {
+      setActionGuardBusy(false);
+    }
+  }
 
   async function toggleUrlFetch(event) {
     if (!bridge) return;
@@ -179,6 +211,94 @@ export function Settings({ embedded = false }) {
           ) : null}
         </div>
       </form>
+      {desktop && bridge && actionGuard ? (
+        <section className="panel">
+          <h2>Action guard (check_action)</h2>
+          <p className="muted">
+            Tracks taint per MCP session: flagged, blocked, or untrusted content (web, email, tool output) marks the
+            session. Harmless work can continue; outbound steps (email, uploads, payments, credentials) and destructive
+            steps (shell, file changes, installs) follow the rules below. This only applies when the assistant calls{" "}
+            <code>check_action</code> — integrations must enforce it elsewhere if needed.
+          </p>
+          <label className="confirm-row">
+            <input
+              type="checkbox"
+              checked={Boolean(actionGuard.enabled)}
+              disabled={actionGuardBusy}
+              onChange={(event) =>
+                saveActionGuard({ ...actionGuard, enabled: event.target.checked })
+              }
+            />
+            <span>Enable action guard</span>
+          </label>
+          <label>
+            Approval timeout (seconds)
+            <input
+              type="number"
+              min={5}
+              max={3600}
+              value={actionGuard.approvalTimeoutSec}
+              disabled={actionGuardBusy}
+              onChange={(event) =>
+                setActionGuard({ ...actionGuard, approvalTimeoutSec: Number(event.target.value) })
+              }
+              onBlur={() => saveActionGuard(actionGuard)}
+            />
+          </label>
+          <label>
+            When tainted — outbound actions
+            <select
+              value={actionGuard.taintedOutbound}
+              disabled={actionGuardBusy}
+              onChange={(event) =>
+                saveActionGuard({ ...actionGuard, taintedOutbound: event.target.value })
+              }
+            >
+              {EFFECT_OPTIONS.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            When tainted — destructive actions
+            <select
+              value={actionGuard.taintedDestructive}
+              disabled={actionGuardBusy}
+              onChange={(event) =>
+                saveActionGuard({ ...actionGuard, taintedDestructive: event.target.value })
+              }
+            >
+              {EFFECT_OPTIONS.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            When tainted — other sensitive actions
+            <select
+              value={actionGuard.taintedOther}
+              disabled={actionGuardBusy}
+              onChange={(event) =>
+                saveActionGuard({ ...actionGuard, taintedOther: event.target.value })
+              }
+            >
+              {EFFECT_OPTIONS.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {actionGuardMessage ? <p role="status">{actionGuardMessage}</p> : null}
+          <p className="muted">
+            Pending steps appear under <a href="#/approvals">Approvals</a>. Every decision is logged in Activity.
+          </p>
+        </section>
+      ) : null}
       {desktop && bridge ? (
         <section className="panel">
           <h2>MCP guard: fetch web pages</h2>

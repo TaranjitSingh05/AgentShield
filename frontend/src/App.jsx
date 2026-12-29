@@ -10,6 +10,7 @@ import { Connect } from "./pages/Connect.jsx";
 import { ThreatReport } from "./pages/ThreatReport.jsx";
 import { WatchedFolders } from "./pages/WatchedFolders.jsx";
 import { Quarantine } from "./pages/Quarantine.jsx";
+import { Approvals } from "./pages/Approvals.jsx";
 
 export default function App() {
   const route = useHashRoute();
@@ -23,6 +24,7 @@ export default function App() {
   else if (route.name === "connect") page = <Connect />;
   else if (route.name === "watched") page = <WatchedFolders />;
   else if (route.name === "quarantine") page = <Quarantine />;
+  else if (route.name === "approvals") page = <Approvals />;
 
   return (
     <Shell route={route}>

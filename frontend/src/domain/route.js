@@ -8,6 +8,7 @@ export function parseHash(hash) {
   if (head === "history" || head === "activity") return { name: "history" };
   if (head === "setup") return { name: "setup" };
   if (head === "connect") return { name: "connect" };
+  if (head === "approvals") return { name: "approvals" };
   if (head === "watched") return { name: "watched" };
   if (head === "quarantine") return { name: "quarantine" };
   if (head === "research") return { name: "advanced", section: "research" };

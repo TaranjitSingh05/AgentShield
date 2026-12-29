@@ -18,6 +18,8 @@ AgentShield is a **desktop app** that scans documents on your computer for promp
 
 On first launch, the app runs a short **setup wizard**: choose which folders AI tools may read through AgentShield. You do **not** need to create an API key or edit config files; the app creates one automatically in your private app data folder.
 
+**Action guard (`check_action`)** — optional MCP tool that pauses risky steps (email, uploads, shell commands, and similar) when the session has seen flagged, blocked, or untrusted content. Configure it under **Advanced → Settings**. It only applies when your AI client calls the tool; turn off or restrict the assistant’s built-in shell, browser, and file tools if you rely on this protection.
+
 The installer ships the **rules + TF-IDF SVM** detector. **DistilBERT** appears only in local research tooling in the source repository; it is **not** included in the released app and is **not** used for scans.
 
 ## Windows SmartScreen (“Windows protected your PC”)

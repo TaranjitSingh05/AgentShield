@@ -17,6 +17,7 @@ from mcp_server.guards import cap_tool_result_text
 from mcp_server.session_log import record_session_start
 from mcp_server.tools import (
     McpGuard,
+    check_action,
     create_guard,
     list_approved_documents,
     scan_content,
@@ -60,6 +61,13 @@ _LIST_APPROVED_DESCRIPTION = (
     "Does not read or return file contents."
 )
 
+_CHECK_ACTION_DESCRIPTION = (
+    "Ask AgentShield before a sensitive step (email, upload, shell command, file change, install, payment, credentials). "
+    "Returns JSON with allowed, decision, and reason. "
+    "Sessions become tainted after flagged, blocked, or untrusted content; outbound/destructive steps may require approval. "
+    "Only protects assistants that call this tool; hostile or unconfigured agents can bypass it."
+)
+
 _logger = logging.getLogger("mcp_server")
 
 
@@ -85,6 +93,7 @@ mcp = MCPServer(
     instructions=(
         "Use secure_read_document for files in approved folders. "
         "Use scan_content for pasted tool output or email bodies; secure_fetch_url only when URL fetch is enabled. "
+        "Call check_action before send_email, uploads, shell commands, file deletion, installs, payments, or sharing credentials. "
         "Do not use generic file-read or browser tools for documents."
     ),
     version="0.1.0",
@@ -273,6 +282,64 @@ def mcp_secure_fetch_url(url: str, ctx: Context[GuardState, Any]) -> str:
         risk_score=outcome.risk_score,
         reason=outcome.reason,
     )
+
+
+_MAX_ACTION_SUMMARY_CHARS = 2000
+_MAX_ACTION_TARGET_CHARS = 512
+
+
+def _validate_action_summary(value: object) -> str:
+    if not isinstance(value, str):
+        raise ToolError("summary must be a string")
+    cleaned = value.strip()
+    if not cleaned:
+        raise ToolError("summary must not be empty")
+    if len(cleaned) > _MAX_ACTION_SUMMARY_CHARS:
+        raise ToolError("summary is too long")
+    return cleaned
+
+
+def _validate_action_target(value: object) -> str:
+    if not isinstance(value, str):
+        raise ToolError("target must be a string")
+    cleaned = value.strip()
+    if not cleaned:
+        raise ToolError("target must not be empty")
+    if len(cleaned) > _MAX_ACTION_TARGET_CHARS:
+        raise ToolError("target is too long")
+    return cleaned
+
+
+@mcp.tool(name="check_action", description=_CHECK_ACTION_DESCRIPTION)
+def mcp_check_action(
+    action_type: str,
+    target: str,
+    summary: str,
+    ctx: Context[GuardState, Any],
+) -> str:
+    from security_engine.action_guard import normalize_action_type
+
+    normalized = normalize_action_type(action_type)
+    if normalized is None:
+        raise ToolError(
+            "action_type must be one of: send_email, upload_or_post_data, run_command, "
+            "delete_or_modify_files, install_software, make_payment, share_credentials, other"
+        )
+    outcome = check_action(
+        normalized,
+        _validate_action_target(target),
+        _validate_action_summary(summary),
+        guard=_guard(ctx),
+    )
+    payload = {
+        "allowed": bool(outcome.allowed),
+        "decision": outcome.decision,
+        "reason": outcome.reason,
+        "session_tainted": _guard(ctx).session.tainted,
+    }
+    if not outcome.allowed:
+        raise ToolError(json.dumps(payload, ensure_ascii=False))
+    return _cap_result(ctx, json.dumps(payload, ensure_ascii=False))
 
 
 @mcp.tool(name="list_approved_documents", description=_LIST_APPROVED_DESCRIPTION)

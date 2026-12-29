@@ -16,4 +16,8 @@ contextBridge.exposeInMainWorld("agentShield", {
   previewToolConfig: (target) => ipcRenderer.invoke("agentshield:previewToolConfig", { target }),
   applyToolConfig: (payload) => ipcRenderer.invoke("agentshield:applyToolConfig", payload),
   runSelfTest: () => ipcRenderer.invoke("agentshield:runSelfTest"),
+  listPendingApprovals: () => ipcRenderer.invoke("agentshield:listPendingApprovals"),
+  resolveApproval: (payload) => ipcRenderer.invoke("agentshield:resolveApproval", payload),
+  saveActionGuard: (actionGuard) => ipcRenderer.invoke("agentshield:saveActionGuard", { actionGuard }),
+  getActionGuardDefaults: () => ipcRenderer.invoke("agentshield:getActionGuardDefaults"),
 });
