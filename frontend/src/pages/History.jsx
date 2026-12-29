@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../domain/api.js";
+import { desktopBridge } from "../domain/desktop.js";
 import { activityDetail } from "../domain/explain.js";
+import { mcpActivitySummary, mcpSourceHeading } from "../domain/mcpActivity.js";
 import { asText, formatWhen, normalizeList } from "../domain/view.js";
 import { useAsync } from "../hooks/useAsync.js";
 import { useSessionVersion } from "../hooks/useSessionVersion.js";
@@ -27,6 +29,26 @@ export function History() {
   const [appliedQ, setAppliedQ] = useState("");
   const [page, setPage] = useState(0);
   const [openId, setOpenId] = useState("");
+  const [mcpScans, setMcpScans] = useState([]);
+  const bridge = desktopBridge();
+
+  useEffect(() => {
+    if (!bridge) return undefined;
+    let active = true;
+    const refresh = () => {
+      bridge.getServiceStatus().then((status) => {
+        if (!active) return;
+        const rows = status?.mcp?.recentScans;
+        setMcpScans(Array.isArray(rows) ? rows.slice().reverse() : []);
+      });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 8000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [bridge]);
   const query = { decision, q: appliedQ, limit: PAGE_SIZE, offset: page * PAGE_SIZE };
   const state = useAsync(async () => {
     const list = normalizeList(await api.listResults(query));
@@ -86,6 +108,23 @@ export function History() {
         </label>
         <button type="submit">Search</button>
       </form>
+      {mcpScans.length ? (
+        <section className="panel">
+          <h2>AI tool checks (MCP guard)</h2>
+          <p className="muted">Recent scans from Cursor or Claude Desktop, grouped by source.</p>
+          <ol className="timeline">
+            {mcpScans.map((row) => (
+              <li key={`${row.timestamp}:${row.tool}:${row.sourceLabel}`}>
+                <span className="timeline-copy">
+                  <span className="muted">{mcpSourceHeading(row.sourceType)}</span>
+                  <strong>{mcpActivitySummary(row)}</strong>
+                  <span className="muted">{formatWhen(row.timestamp)}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
       <ErrorNote error={state.error} />
       {state.loading ? <p role="status">Loading activity…</p> : null}
       {state.data && state.data.results.length === 0 ? (

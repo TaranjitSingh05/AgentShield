@@ -20,7 +20,15 @@ def _harmless_probe_text() -> str:
     if text:
         return text
     return "Lorem ipsum dolor sit amet, consectetur adipiscing elit."
-_EXPECTED_TOOLS = frozenset({"secure_read_document", "scan_text", "list_approved_documents"})
+_EXPECTED_TOOLS = frozenset(
+    {
+        "secure_read_document",
+        "scan_text",
+        "scan_content",
+        "secure_fetch_url",
+        "list_approved_documents",
+    }
+)
 
 
 def _project_root() -> Path:

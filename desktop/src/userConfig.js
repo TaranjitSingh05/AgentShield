@@ -8,7 +8,7 @@ export function configPath(userData) {
 }
 
 export function defaultUserConfig() {
-  return { setupComplete: false, approvedDirs: [] };
+  return { setupComplete: false, approvedDirs: [], mcpUrlFetchEnabled: false };
 }
 
 export function loadUserConfig(userData) {
@@ -22,6 +22,7 @@ export function loadUserConfig(userData) {
     return {
       setupComplete: Boolean(raw.setupComplete),
       approvedDirs: approvedDirs.map((entry) => path.resolve(entry.trim())),
+      mcpUrlFetchEnabled: Boolean(raw.mcpUrlFetchEnabled),
     };
   } catch {
     return defaultUserConfig();
@@ -34,6 +35,7 @@ export function saveUserConfig(userData, config) {
     approvedDirs: Array.isArray(config.approvedDirs)
       ? config.approvedDirs.map((entry) => path.resolve(String(entry)))
       : [],
+    mcpUrlFetchEnabled: Boolean(config.mcpUrlFetchEnabled),
   };
   fs.mkdirSync(userData, { recursive: true });
   fs.writeFileSync(configPath(userData), JSON.stringify(next, null, 2), "utf8");

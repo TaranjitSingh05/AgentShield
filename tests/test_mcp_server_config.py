@@ -12,6 +12,10 @@ from mcp_server.config import (
     MAX_LIST_FILES_ENV,
     MAX_TOOL_RESULT_CHARS_ENV,
     SCAN_TIMEOUT_ENV,
+    URL_FETCH_ENABLED_ENV,
+    URL_FETCH_MAX_BYTES_ENV,
+    URL_FETCH_MAX_REDIRECTS_ENV,
+    URL_FETCH_TIMEOUT_ENV,
     load_settings,
 )
 
@@ -25,6 +29,10 @@ def test_defaults_when_env_empty(monkeypatch):
         MAX_TOOL_RESULT_CHARS_ENV,
         MAX_CONCURRENT_SCANS_ENV,
         MAX_LIST_FILES_ENV,
+        URL_FETCH_ENABLED_ENV,
+        URL_FETCH_MAX_BYTES_ENV,
+        URL_FETCH_TIMEOUT_ENV,
+        URL_FETCH_MAX_REDIRECTS_ENV,
     ):
         monkeypatch.delenv(key, raising=False)
     settings = load_settings()
@@ -36,6 +44,9 @@ def test_defaults_when_env_empty(monkeypatch):
     assert settings.max_tool_result_chars == 520_000
     assert settings.max_concurrent_scans == 4
     assert settings.max_list_files == 10_000
+    assert settings.url_fetch_enabled is False
+    assert settings.url_fetch_max_bytes == 1_024 * 1024
+    assert settings.url_fetch_max_redirects == 3
 
 
 def test_parses_multiple_approved_dirs(monkeypatch, tmp_path):

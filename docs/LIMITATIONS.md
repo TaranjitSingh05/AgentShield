@@ -17,7 +17,7 @@ AgentShield is a **risk-reduction layer** for English text and supported documen
 | **Not offline anomaly detection** | Behavior after a successful **allow** (tool misuse, network calls) is outside the scanner. |
 | **Not training-data independent** | ML components reflect their training corpora; held-out and dev sets were authored by this project, not collected as an independent third-party benchmark. |
 | **Not the same as human review** | **Flag** decisions expect human judgment; treating flag as allow removes much of the safety benefit. |
-| **MCP vs dashboard history** | MCP scans do not populate Flask/SQLite dashboard history today. |
+| **MCP vs dashboard history** | MCP guard checks appear in Activity (audit log) with source type; they are not duplicated in the Flask/SQLite scan table. |
 | **Desktop packaging** | The shipped Windows build described in the repo is unsigned; integrity and supply-chain assurances are operational, not cryptographic. |
 
 When scanning **fails** (error, timeout, unclear extraction), the product posture is **fail-closed**: content must not be treated as safe or forwarded to the model as approved input.

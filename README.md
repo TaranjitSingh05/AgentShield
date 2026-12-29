@@ -12,6 +12,7 @@ It **reduces risk** from known injection patterns and many malicious phrasings. 
 - Use a **fail-closed** posture: if extraction or scanning fails, times out, or is unclear, content is **not** treated as safe or forwarded as approved input.
 - Show **allow / flag / block** with rule explanations when a pattern matches.
 - Restrict MCP reads to **folders you approve** (no symlink/junction follow, no `..` traversal).
+- Scan **non-file content** through MCP: **`scan_content`** (web excerpts, tool output, email bodies) and optional **`secure_fetch_url`** (public http(s) pages only — **off by default**, enable in Settings).
 - Connect **Cursor** or **Claude Desktop** from the desktop app (one-click MCP config).
 - Run **offline** after install. Scanning does not upload documents to AgentShield servers (there are none).
 
@@ -142,8 +143,19 @@ Tests: `pytest` from the repo root; `npm test` in `frontend/` and `desktop/`.
 ```powershell
 $env:AGENTSHIELD_APPROVED_DIRS = "<PATH_TO_APPROVED_FOLDER>"
 $env:AGENTSHIELD_MCP_AUDIT_LOG = "<PATH_TO_AUDIT_LOG_FILE>"
+# Optional: $env:AGENTSHIELD_MCP_URL_FETCH_ENABLED = "1"  # secure_fetch_url (see Settings in the desktop app)
 python -m mcp_server
 ```
+
+MCP tools:
+
+| Tool | Purpose |
+|------|---------|
+| `secure_read_document` | Read approved files after scanning |
+| `scan_content` | Scan pasted tool output, email, or web excerpts (`source_type`, `source_label`, `safe_to_use`) |
+| `scan_text` | Scan pasted text (legacy alias) |
+| `secure_fetch_url` | Fetch and scan a public http(s) page when URL fetch is enabled |
+| `list_approved_documents` | List names under approved folders |
 
 Cursor example (`%USERPROFILE%\.cursor\mcp.json`):
 

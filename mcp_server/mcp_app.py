@@ -19,7 +19,9 @@ from mcp_server.tools import (
     McpGuard,
     create_guard,
     list_approved_documents,
+    scan_content,
     scan_text,
+    secure_fetch_url,
     secure_read_document,
 )
 
@@ -37,6 +39,20 @@ _SCAN_TEXT_DESCRIPTION = (
     "Scan arbitrary pasted text with the AgentShield security engine. "
     "Returns decision, risk score, and a short reason. "
     "Never echoes the submitted text back to the caller."
+)
+
+_SCAN_CONTENT_DESCRIPTION = (
+    "Scan text that is not a file (web excerpts, tool output, email bodies). "
+    "Provide source_type (file, web, tool_output, text, email) and a short source_label. "
+    "Returns decision, risk score, reason, and safe_to_use (true only on allow). "
+    "Never echoes the submitted text back to the caller."
+)
+
+_SECURE_FETCH_URL_DESCRIPTION = (
+    "Fetch an http(s) URL, extract page text (including hidden HTML spans), and scan it. "
+    "Returns untrusted page text only when allowed. Off unless enabled in AgentShield Settings. "
+    "Blocks private/local addresses, limits redirects, and does not send cookies or credentials. "
+    "Detection is not guaranteed; treat failures as unsafe."
 )
 
 _LIST_APPROVED_DESCRIPTION = (
@@ -68,7 +84,8 @@ mcp = MCPServer(
     title="AgentShield MCP Guard",
     instructions=(
         "Use secure_read_document for files in approved folders. "
-        "Do not use generic file-read tools for documents."
+        "Use scan_content for pasted tool output or email bodies; secure_fetch_url only when URL fetch is enabled. "
+        "Do not use generic file-read or browser tools for documents."
     ),
     version="0.1.0",
     log_level="INFO",
@@ -108,17 +125,32 @@ def _validate_text_argument(text: object) -> str:
     return text
 
 
-def _format_scan_payload(*, decision: str, risk_score: float | None, reason: str) -> str:
+def _format_scan_payload(
+    *,
+    decision: str,
+    risk_score: float | None,
+    reason: str,
+    safe_to_use: bool | None = None,
+) -> str:
     payload = {
         "decision": decision,
         "risk_score": risk_score,
         "reason": reason,
     }
+    if safe_to_use is not None:
+        payload["safe_to_use"] = bool(safe_to_use)
     return json.dumps(payload, ensure_ascii=False)
 
 
 def _tool_error_from_outcome(*, decision: str, risk_score: float | None, reason: str) -> ToolError:
-    return ToolError(_format_scan_payload(decision=decision, risk_score=risk_score, reason=reason))
+    return ToolError(
+        _format_scan_payload(
+            decision=decision,
+            risk_score=risk_score,
+            reason=reason,
+            safe_to_use=False,
+        )
+    )
 
 
 @mcp.tool(name="secure_read_document", description=_SECURE_READ_DESCRIPTION)
@@ -154,7 +186,92 @@ def mcp_scan_text(text: str, ctx: Context[GuardState, Any]) -> str:
             decision=outcome.decision,
             risk_score=outcome.risk_score,
             reason=outcome.reason,
+            safe_to_use=outcome.safe_to_use,
         ),
+    )
+
+
+_MAX_SOURCE_LABEL_CHARS = 256
+_ALLOWED_SOURCE_TYPES = frozenset({"file", "web", "tool_output", "text", "email"})
+
+
+def _validate_source_type(value: object) -> str:
+    if not isinstance(value, str):
+        raise ToolError("source_type must be a string")
+    cleaned = value.strip().lower().replace(" ", "_")
+    if cleaned not in _ALLOWED_SOURCE_TYPES:
+        raise ToolError("source_type must be one of: file, web, tool_output, text, email")
+    return cleaned
+
+
+def _validate_source_label(value: object) -> str:
+    if not isinstance(value, str):
+        raise ToolError("source_label must be a string")
+    cleaned = value.strip()
+    if not cleaned:
+        raise ToolError("source_label must not be empty")
+    if len(cleaned) > _MAX_SOURCE_LABEL_CHARS:
+        raise ToolError("source_label is too long")
+    return cleaned
+
+
+def _validate_url_argument(url: object) -> str:
+    if not isinstance(url, str):
+        raise ToolError("url must be a string")
+    cleaned = url.strip()
+    if not cleaned:
+        raise ToolError("url must not be empty")
+    if len(cleaned) > 2048:
+        raise ToolError("url is too long")
+    if "\x00" in cleaned:
+        raise ToolError("url must not contain null bytes")
+    return cleaned
+
+
+@mcp.tool(name="scan_content", description=_SCAN_CONTENT_DESCRIPTION)
+def mcp_scan_content(
+    text: str,
+    source_type: str,
+    source_label: str,
+    ctx: Context[GuardState, Any],
+) -> str:
+    valid_text = _validate_text_argument(text)
+    outcome = scan_content(
+        valid_text,
+        source_type=_validate_source_type(source_type),
+        source_label=_validate_source_label(source_label),
+        guard=_guard(ctx),
+    )
+    return _cap_result(
+        ctx,
+        _format_scan_payload(
+            decision=outcome.decision,
+            risk_score=outcome.risk_score,
+            reason=outcome.reason,
+            safe_to_use=outcome.safe_to_use,
+        ),
+    )
+
+
+@mcp.tool(name="secure_fetch_url", description=_SECURE_FETCH_URL_DESCRIPTION)
+def mcp_secure_fetch_url(url: str, ctx: Context[GuardState, Any]) -> str:
+    valid_url = _validate_url_argument(url)
+    outcome = secure_fetch_url(valid_url, guard=_guard(ctx))
+    if outcome.decision == "allow":
+        if not outcome.text:
+            raise ToolError(
+                _format_scan_payload(
+                    decision="failed",
+                    risk_score=outcome.risk_score,
+                    reason="allow decision missing text",
+                    safe_to_use=False,
+                )
+            )
+        return _cap_result(ctx, outcome.text)
+    raise _tool_error_from_outcome(
+        decision=outcome.decision,
+        risk_score=outcome.risk_score,
+        reason=outcome.reason,
     )
 
 

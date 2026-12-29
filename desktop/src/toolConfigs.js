@@ -30,6 +30,8 @@ export function buildToolServerEnv({ projectRoot, guardEnv }) {
   };
   const timeout = String(guardEnv.AGENTSHIELD_SCAN_TIMEOUT || "").trim();
   if (timeout) env.AGENTSHIELD_SCAN_TIMEOUT = timeout;
+  const urlFetch = String(guardEnv.AGENTSHIELD_MCP_URL_FETCH_ENABLED || "").trim();
+  if (urlFetch) env.AGENTSHIELD_MCP_URL_FETCH_ENABLED = urlFetch;
   return env;
 }
 

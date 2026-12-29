@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../domain/api.js";
 import { desktopBridge } from "../domain/desktop.js";
 import { activityDetail, homeStatus } from "../domain/explain.js";
+import { mcpActivitySummary, mcpSourceHeading } from "../domain/mcpActivity.js";
 import { scansByDay, threatTypeCounts } from "../domain/homeCharts.js";
 import { rememberScan } from "../domain/previews.js";
 import { describeSession } from "../domain/session.js";
@@ -183,6 +184,26 @@ export function Overview() {
               body="Drop a file or paste text in Check a file. AgentShield will tell you if it should reach your assistant."
               action={<a className="button" href="#/scan">Check a file</a>}
             />
+          ) : null}
+          {services?.mcp?.recentScans?.length ? (
+            <ol className="timeline mcp-timeline">
+              {services.mcp.recentScans
+                .slice()
+                .reverse()
+                .slice(0, 3)
+                .map((row) => (
+                  <li key={`mcp-${row.timestamp}-${row.tool}`}>
+                    <span className="timeline-icon" aria-hidden="true">
+                      <Icon name="connect" />
+                    </span>
+                    <span className="timeline-copy">
+                      <span className="muted">{mcpSourceHeading(row.sourceType)}</span>
+                      <span>{mcpActivitySummary(row)}</span>
+                      <span className="muted">{formatWhen(row.timestamp)}</span>
+                    </span>
+                  </li>
+                ))}
+            </ol>
           ) : null}
           {recent.data && recent.data.results.length ? (
             <ol className="timeline">

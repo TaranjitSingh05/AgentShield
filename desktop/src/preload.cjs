@@ -5,6 +5,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("agentShield", {
   isDesktop: true,
   getSetupState: () => ipcRenderer.invoke("agentshield:getSetupState"),
+  saveMcpUrlFetch: (enabled) => ipcRenderer.invoke("agentshield:saveMcpUrlFetch", { enabled }),
   pickApprovedFolder: () => ipcRenderer.invoke("agentshield:pickApprovedFolder"),
   pickWatchedFolder: () => ipcRenderer.invoke("agentshield:pickWatchedFolder"),
   completeSetup: (approvedDirs) => ipcRenderer.invoke("agentshield:completeSetup", { approvedDirs }),

@@ -18,7 +18,18 @@ export function registerDesktopIpc(ctx) {
     return {
       setupComplete: config.setupComplete,
       approvedDirs: config.approvedDirs,
+      mcpUrlFetchEnabled: Boolean(config.mcpUrlFetchEnabled),
     };
+  });
+
+  ipcMain.handle("agentshield:saveMcpUrlFetch", async (_event, { enabled }) => {
+    const current = loadUserConfig(ctx.userData);
+    const saved = saveUserConfig(ctx.userData, {
+      ...current,
+      mcpUrlFetchEnabled: Boolean(enabled),
+    });
+    await ctx.refreshMcpStatus(saved);
+    return { ok: true, mcpUrlFetchEnabled: saved.mcpUrlFetchEnabled };
   });
 
   ipcMain.handle("agentshield:pickApprovedFolder", async () => {

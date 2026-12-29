@@ -33,5 +33,11 @@ def test_health_probe_lists_tools_and_scans(tmp_path: Path):
     assert payload["ok"] is True
     assert payload["checks"]["tools_listed"] is True
     assert payload["checks"]["self_test_scan"] is True
-    assert set(payload["tools"]) == {"secure_read_document", "scan_text", "list_approved_documents"}
+    assert set(payload["tools"]) == {
+        "secure_read_document",
+        "scan_text",
+        "scan_content",
+        "secure_fetch_url",
+        "list_approved_documents",
+    }
     assert payload["scan_decision"] == "allow"

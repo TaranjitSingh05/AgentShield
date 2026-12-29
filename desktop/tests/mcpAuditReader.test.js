@@ -11,12 +11,12 @@ import {
 
 test("parseMcpAuditLines reads tab-separated audit rows", () => {
   const text = [
-    "2026-01-01T00:00:00Z\tsecure_read_document\treport.pdf\tallow\t0.12",
-    "2026-01-01T00:01:00Z\tscan_text\t-\tblock\t0.88",
+    "2026-01-01T00:00:00Z\tsecure_read_document\tfile\treport.pdf\tallow\t0.12",
+    "2026-01-01T00:01:00Z\tscan_content\ttool_output\tgrep\tblock\t0.88",
   ].join("\n");
   const rows = parseMcpAuditLines(text);
   assert.equal(rows.length, 2);
-  assert.equal(rows[1].tool, "scan_text");
+  assert.equal(rows[1].sourceType, "tool_output");
   assert.equal(rows[1].decision, "block");
 });
 

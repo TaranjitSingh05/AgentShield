@@ -118,6 +118,29 @@ export function Connect() {
       <p className="banner" role="note">
         {WARNING}
       </p>
+      <section className="panel">
+        <h2>What the plug can do</h2>
+        <ul>
+          <li>
+            <strong>secure_read_document</strong> — read approved files only, after scanning.
+          </li>
+          <li>
+            <strong>scan_content</strong> — scan pasted web excerpts, tool output, or email bodies (with source type).
+          </li>
+          <li>
+            <strong>scan_text</strong> — quick scan of pasted text (legacy name).
+          </li>
+          <li>
+            <strong>secure_fetch_url</strong> — fetch and scan a public web page (off until you enable it in Settings).
+          </li>
+          <li>
+            <strong>list_approved_documents</strong> — list file names in approved folders (no contents).
+          </li>
+        </ul>
+        <p className="muted">
+          Activity from these tools appears under Activity with the source (file, web, tool output, and so on).
+        </p>
+      </section>
       <ol className="steps">
         <li className={step >= 1 ? "done" : ""}>
           <span className="step-mark" aria-hidden="true">{step > 1 ? "✓" : "1"}</span>

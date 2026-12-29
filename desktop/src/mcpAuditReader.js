@@ -1,10 +1,12 @@
 import fs from "node:fs";
 
 const MAX_RECENT = 10;
+const KNOWN_SOURCE_TYPES = new Set(["file", "web", "tool_output", "text", "email", "listing"]);
 
 /**
  * Parse tab-separated MCP audit lines (no file contents; safe to display).
- * Format: timestamp, tool, file_name, decision, risk_score
+ * New format: timestamp, tool, source_type, source_label, decision, risk_score
+ * Legacy format: timestamp, tool, file_name, decision, risk_score
  */
 export function parseMcpAuditLines(text) {
   const rows = [];
@@ -13,16 +15,41 @@ export function parseMcpAuditLines(text) {
     if (!trimmed) continue;
     const parts = trimmed.split("\t");
     if (parts.length < 4) continue;
-    const [timestamp, tool, fileName, decision, riskScore = ""] = parts;
+    if (parts.length >= 6 && KNOWN_SOURCE_TYPES.has(parts[2].trim().toLowerCase())) {
+      const [timestamp, tool, sourceType, sourceLabel, decision, riskScore = ""] = parts;
+      rows.push({
+        timestamp: timestamp.trim(),
+        tool: tool.trim(),
+        sourceType: sourceType.trim(),
+        sourceLabel: sourceLabel.trim(),
+        decision: decision.trim(),
+        riskScore: riskScore.trim(),
+        fileName: sourceLabel.trim(),
+      });
+      continue;
+    }
+    const [timestamp, tool, legacyLabel, decision, riskScore = ""] = parts;
+    const sourceType = inferLegacySourceType(tool.trim(), legacyLabel.trim());
     rows.push({
       timestamp: timestamp.trim(),
       tool: tool.trim(),
-      fileName: fileName.trim(),
+      sourceType,
+      sourceLabel: legacyLabel.trim(),
       decision: decision.trim(),
       riskScore: riskScore.trim(),
+      fileName: legacyLabel.trim(),
     });
   }
   return rows;
+}
+
+function inferLegacySourceType(tool, label) {
+  if (tool === "secure_read_document") return "file";
+  if (tool === "secure_fetch_url") return "web";
+  if (tool === "list_approved_documents") return "listing";
+  if (tool === "scan_content") return "text";
+  if (label && label !== "-") return "file";
+  return "text";
 }
 
 export function readMcpAuditTail(auditLogPath, { limit = MAX_RECENT } = {}) {

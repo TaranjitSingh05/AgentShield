@@ -7,5 +7,6 @@ export function buildGuardEnv({ baseEnv, userConfig, userData }) {
     AGENTSHIELD_APPROVED_DIRS: approvedDirs.join(path.delimiter),
     AGENTSHIELD_MCP_AUDIT_LOG: path.join(userData, "logs", "mcp_audit.log"),
     AGENTSHIELD_MCP_SESSION_LOG: path.join(userData, "logs", "mcp_session.log"),
+    AGENTSHIELD_MCP_URL_FETCH_ENABLED: userConfig.mcpUrlFetchEnabled ? "1" : "0",
   };
 }

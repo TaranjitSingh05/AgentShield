@@ -17,8 +17,15 @@ FLAG_REQUIRES_APPROVAL_ENV = "AGENTSHIELD_FLAG_REQUIRES_APPROVAL"
 MAX_TOOL_RESULT_CHARS_ENV = "AGENTSHIELD_MCP_MAX_TOOL_RESULT_CHARS"
 MAX_CONCURRENT_SCANS_ENV = "AGENTSHIELD_MCP_MAX_CONCURRENT_SCANS"
 MAX_LIST_FILES_ENV = "AGENTSHIELD_MCP_MAX_LIST_FILES"
+URL_FETCH_ENABLED_ENV = "AGENTSHIELD_MCP_URL_FETCH_ENABLED"
+URL_FETCH_MAX_BYTES_ENV = "AGENTSHIELD_MCP_URL_FETCH_MAX_BYTES"
+URL_FETCH_TIMEOUT_ENV = "AGENTSHIELD_MCP_URL_FETCH_TIMEOUT"
+URL_FETCH_MAX_REDIRECTS_ENV = "AGENTSHIELD_MCP_URL_FETCH_MAX_REDIRECTS"
 
 _DEFAULT_MAX_TOOL_RESULT_CHARS = 520_000
+_DEFAULT_URL_FETCH_MAX_BYTES = 1_024 * 1024
+_DEFAULT_URL_FETCH_TIMEOUT_SEC = 20.0
+_DEFAULT_URL_FETCH_MAX_REDIRECTS = 3
 _DEFAULT_MAX_CONCURRENT_SCANS = 4
 _DEFAULT_MAX_LIST_FILES = 10_000
 
@@ -36,6 +43,10 @@ class McpGuardSettings:
     max_tool_result_chars: int
     max_concurrent_scans: int
     max_list_files: int
+    url_fetch_enabled: bool
+    url_fetch_max_bytes: int
+    url_fetch_timeout_sec: float
+    url_fetch_max_redirects: int
 
     @property
     def refuse_flagged_by_default(self) -> bool:
@@ -68,6 +79,12 @@ def _parse_flag_requires_approval(raw: str | None) -> bool:
     return str(raw).strip().lower() in _TRUTHY
 
 
+def _parse_truthy(raw: str | None, *, default: bool = False) -> bool:
+    if raw is None or str(raw).strip() == "":
+        return default
+    return str(raw).strip().lower() in _TRUTHY
+
+
 def _parse_approved_dirs(raw: str | None) -> tuple[str, ...]:
     if raw is None or not str(raw).strip():
         return ()
@@ -95,5 +112,18 @@ def load_settings(environ: Mapping[str, str] | None = None) -> McpGuardSettings:
         max_list_files=_parse_positive_int(
             env.get(MAX_LIST_FILES_ENV),
             _DEFAULT_MAX_LIST_FILES,
+        ),
+        url_fetch_enabled=_parse_truthy(env.get(URL_FETCH_ENABLED_ENV), default=False),
+        url_fetch_max_bytes=_parse_positive_int(
+            env.get(URL_FETCH_MAX_BYTES_ENV),
+            _DEFAULT_URL_FETCH_MAX_BYTES,
+        ),
+        url_fetch_timeout_sec=_parse_positive_float(
+            env.get(URL_FETCH_TIMEOUT_ENV),
+            _DEFAULT_URL_FETCH_TIMEOUT_SEC,
+        ),
+        url_fetch_max_redirects=_parse_positive_int(
+            env.get(URL_FETCH_MAX_REDIRECTS_ENV),
+            _DEFAULT_URL_FETCH_MAX_REDIRECTS,
         ),
     )

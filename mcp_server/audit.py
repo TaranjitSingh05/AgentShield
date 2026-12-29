@@ -21,19 +21,20 @@ def append_audit_line(
     log_path: Path,
     *,
     tool: str,
-    file_name: str,
+    source_type: str,
+    source_label: str,
     decision: str,
     risk_score: float | None,
 ) -> None:
-    """Append one CSV-like line; safe under concurrent calls in one or more processes."""
-
+    """Append one tab-separated line; safe under concurrent calls in one or more processes."""
     log_path.parent.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     score_field = "" if risk_score is None else f"{risk_score:.4f}".rstrip("0").rstrip(".")
     safe_tool = _field(tool)
-    safe_name = _field(file_name)
+    safe_type = _field(source_type)
+    safe_label = _field(source_label)
     safe_decision = _field(decision)
-    line = f"{timestamp}\t{safe_tool}\t{safe_name}\t{safe_decision}\t{score_field}\n"
+    line = f"{timestamp}\t{safe_tool}\t{safe_type}\t{safe_label}\t{safe_decision}\t{score_field}\n"
     encoded = line.encode("utf-8", errors="replace")
     with log_path.open("a+b") as handle:
         _lock_file(handle)

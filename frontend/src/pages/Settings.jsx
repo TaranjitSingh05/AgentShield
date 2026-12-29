@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, validateBaseUrl } from "../domain/api.js";
 import { desktopBridge, isDesktopApp } from "../domain/desktop.js";
 import { openRoute } from "../domain/route.js";
@@ -20,8 +20,47 @@ export function Settings({ embedded = false }) {
   const [formError, setFormError] = useState("");
   const [saved, setSaved] = useState("");
   const [setupBusy, setSetupBusy] = useState(false);
+  const [urlFetchEnabled, setUrlFetchEnabled] = useState(false);
+  const [urlFetchBusy, setUrlFetchBusy] = useState(false);
+  const [urlFetchMessage, setUrlFetchMessage] = useState("");
   const bridge = desktopBridge();
+
+  useEffect(() => {
+    if (!bridge) return undefined;
+    let active = true;
+    bridge.getSetupState().then((state) => {
+      if (active) setUrlFetchEnabled(Boolean(state?.mcpUrlFetchEnabled));
+    });
+    return () => {
+      active = false;
+    };
+  }, [bridge]);
   const options = strategyOptions(metaState.data);
+
+  async function toggleUrlFetch(event) {
+    if (!bridge) return;
+    const next = event.target.checked;
+    setUrlFetchBusy(true);
+    setUrlFetchMessage("");
+    setFormError("");
+    try {
+      const result = await bridge.saveMcpUrlFetch(next);
+      if (!result?.ok) {
+        setFormError("MCP URL fetch setting could not be saved.");
+        return;
+      }
+      setUrlFetchEnabled(Boolean(result.mcpUrlFetchEnabled));
+      setUrlFetchMessage(
+        result.mcpUrlFetchEnabled
+          ? "MCP guard may fetch http(s) pages when Cursor or Claude call secure_fetch_url."
+          : "MCP guard URL fetch is off. Assistants should paste page text into scan_content instead.",
+      );
+    } catch {
+      setFormError("MCP URL fetch setting could not be saved.");
+    } finally {
+      setUrlFetchBusy(false);
+    }
+  }
 
   async function runSetupAgain() {
     if (!bridge) return;
@@ -140,6 +179,31 @@ export function Settings({ embedded = false }) {
           ) : null}
         </div>
       </form>
+      {desktop && bridge ? (
+        <section className="panel">
+          <h2>MCP guard: fetch web pages</h2>
+          <p className="muted">
+            Off by default. When enabled, the MCP tool <code>secure_fetch_url</code> can download public http(s) pages,
+            extract text (including hidden HTML), and scan it before any text is returned to the assistant. Private,
+            loopback, and link-local addresses are blocked, redirects are limited, and credentials are never sent.
+            Detection is not guaranteed — leave this off unless your workflow needs it.
+          </p>
+          <label className="confirm-row">
+            <input
+              type="checkbox"
+              checked={urlFetchEnabled}
+              disabled={urlFetchBusy}
+              onChange={toggleUrlFetch}
+            />
+            <span>Allow MCP guard to fetch web pages (secure_fetch_url)</span>
+          </label>
+          {urlFetchMessage ? (
+            <p role="status">{urlFetchMessage}</p>
+          ) : (
+            <p className="muted">Restart Cursor or Claude Desktop after changing this if the MCP guard is already running.</p>
+          )}
+        </section>
+      ) : null}
       {desktop && bridge ? (
         <section className="panel">
           <h2>Desktop setup</h2>

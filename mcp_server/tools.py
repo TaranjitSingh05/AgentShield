@@ -33,6 +33,16 @@ from mcp_server.files import (
 )
 from mcp_server.guards import sanitize_scan_filename, structural_file_check
 from mcp_server.paths import PathRefusal, check_requested_path
+from mcp_server.source_types import normalize_audit_source_type, normalize_content_source_type
+from mcp_server.url_fetch import (
+    UrlFetchLimits,
+    UrlFetchOk,
+    UrlFetchRefusal,
+    UrlFetchResult,
+    audit_url_label,
+    extract_visible_and_hidden_text,
+    fetch_url_bytes,
+)
 
 _SCAN_POOL_LOCK = threading.Lock()
 _SCAN_POOL: ThreadPoolExecutor | None = None
@@ -57,6 +67,7 @@ class McpGuard:
     scan_document_fn: ScanDocumentFn
     scan_plain_text_fn: ScanPlainTextFn
     scan_semaphore: threading.Semaphore
+    fetch_url_fn: FetchUrlFn
 
 
 @dataclass(frozen=True)
@@ -72,6 +83,28 @@ class ScanTextOutcome:
     decision: str
     risk_score: float | None
     reason: str
+    safe_to_use: bool = False
+
+
+@dataclass(frozen=True)
+class ScanContentOutcome(ScanTextOutcome):
+    pass
+
+
+@dataclass(frozen=True)
+class SecureFetchOutcome:
+    decision: str
+    risk_score: float | None
+    reason: str
+    text: str | None = None
+    safe_to_use: bool = False
+
+
+FetchUrlFn = Callable[[str, UrlFetchLimits], UrlFetchResult]
+
+
+def _default_fetch_url(url: str, limits: UrlFetchLimits) -> UrlFetchResult:
+    return fetch_url_bytes(url, limits=limits)
 
 
 @dataclass(frozen=True)
@@ -87,6 +120,7 @@ def create_guard(
     audit_log_path: Path | None = None,
     scan_document_fn: ScanDocumentFn | None = None,
     scan_plain_text_fn: ScanPlainTextFn | None = None,
+    fetch_url_fn: FetchUrlFn | None = None,
 ) -> McpGuard:
     resolved_settings = settings if settings is not None else load_settings(environ)
     workers = resolved_settings.max_concurrent_scans
@@ -96,6 +130,7 @@ def create_guard(
         scan_document_fn=scan_document_fn or scan_document,
         scan_plain_text_fn=scan_plain_text_fn or scan_plain_text,
         scan_semaphore=threading.Semaphore(workers),
+        fetch_url_fn=fetch_url_fn or _default_fetch_url,
     )
 
 
@@ -108,7 +143,13 @@ def secure_read_document(path: str | Path, *, guard: McpGuard | None = None) -> 
     approved = check_requested_path(path, approved_dirs=g.settings.approved_dir_strings)
     if isinstance(approved, PathRefusal):
         outcome = SecureReadOutcome(decision="refused", risk_score=None, reason=approved.reason)
-        _audit(g, tool="secure_read_document", file_name=file_label, outcome=outcome)
+        _audit(
+            g,
+            tool="secure_read_document",
+            source_type="file",
+            source_label=file_label,
+            outcome=outcome,
+        )
         return outcome
 
     target = approved.path
@@ -116,14 +157,26 @@ def secure_read_document(path: str | Path, *, guard: McpGuard | None = None) -> 
 
     if not suffix_supported(target):
         outcome = SecureReadOutcome(decision="refused", risk_score=None, reason="unsupported file type")
-        _audit(g, tool="secure_read_document", file_name=file_label, outcome=outcome)
+        _audit(
+            g,
+            tool="secure_read_document",
+            source_type="file",
+            source_label=file_label,
+            outcome=outcome,
+        )
         return outcome
 
     try:
         snapshot = read_regular_file(target, max_bytes=g.settings.max_file_bytes)
     except FileReadRefusal as exc:
         outcome = SecureReadOutcome(decision="refused", risk_score=None, reason=exc.reason)
-        _audit(g, tool="secure_read_document", file_name=file_label, outcome=outcome)
+        _audit(
+            g,
+            tool="secure_read_document",
+            source_type="file",
+            source_label=file_label,
+            outcome=outcome,
+        )
         return outcome
 
     structural = structural_file_check(
@@ -133,7 +186,13 @@ def secure_read_document(path: str | Path, *, guard: McpGuard | None = None) -> 
     )
     if structural:
         outcome = SecureReadOutcome(decision="refused", risk_score=None, reason=structural)
-        _audit(g, tool="secure_read_document", file_name=file_label, outcome=outcome)
+        _audit(
+            g,
+            tool="secure_read_document",
+            source_type="file",
+            source_label=file_label,
+            outcome=outcome,
+        )
         return outcome
 
     scan_name = sanitize_scan_filename(target.name)
@@ -146,7 +205,13 @@ def secure_read_document(path: str | Path, *, guard: McpGuard | None = None) -> 
     )
     if scan is None:
         outcome = SecureReadOutcome(decision="failed", risk_score=None, reason="scan timed out")
-        _audit(g, tool="secure_read_document", file_name=file_label, outcome=outcome)
+        _audit(
+            g,
+            tool="secure_read_document",
+            source_type="file",
+            source_label=file_label,
+            outcome=outcome,
+        )
         return outcome
 
     decision, score, reason = _outcome_from_scan(scan)
@@ -154,13 +219,25 @@ def secure_read_document(path: str | Path, *, guard: McpGuard | None = None) -> 
         if decision == "flag" and g.settings.refuse_flagged_by_default:
             reason = "flagged document refused by policy"
         outcome = SecureReadOutcome(decision=decision, risk_score=score, reason=reason)
-        _audit(g, tool="secure_read_document", file_name=file_label, outcome=outcome)
+        _audit(
+            g,
+            tool="secure_read_document",
+            source_type="file",
+            source_label=file_label,
+            outcome=outcome,
+        )
         return outcome
 
     text = _text_from_bytes(snapshot.data, scan_name)
     if text is None:
         outcome = SecureReadOutcome(decision="failed", risk_score=score, reason="text extraction failed")
-        _audit(g, tool="secure_read_document", file_name=file_label, outcome=outcome)
+        _audit(
+            g,
+            tool="secure_read_document",
+            source_type="file",
+            source_label=file_label,
+            outcome=outcome,
+        )
         return outcome
 
     outcome = SecureReadOutcome(
@@ -169,21 +246,68 @@ def secure_read_document(path: str | Path, *, guard: McpGuard | None = None) -> 
         reason=reason,
         text=_UNTRUSTED_PREFIX + text,
     )
-    _audit(g, tool="secure_read_document", file_name=file_label, outcome=outcome)
+    _audit(
+        g,
+        tool="secure_read_document",
+        source_type="file",
+        source_label=file_label,
+        outcome=outcome,
+    )
     return outcome
 
 
 def scan_text(text: str, *, guard: McpGuard | None = None) -> ScanTextOutcome:
     """Scan pasted text; never echo the input back."""
 
+    return scan_content(
+        text,
+        source_type="text",
+        source_label="-",
+        guard=guard,
+        tool_name="scan_text",
+    )
+
+
+def scan_content(
+    text: str,
+    *,
+    source_type: str,
+    source_label: str,
+    guard: McpGuard | None = None,
+    tool_name: str = "scan_content",
+) -> ScanContentOutcome:
+    """Scan arbitrary text with source metadata; never echo the input back."""
+
     g = _require_guard(guard)
+    normalized_type = normalize_content_source_type(source_type)
+    label = _sanitize_source_label(source_label)
+    if normalized_type is None:
+        outcome = ScanContentOutcome(
+            decision="refused",
+            risk_score=None,
+            reason="unsupported source type",
+            safe_to_use=False,
+        )
+        _audit(g, tool=tool_name, source_type="text", source_label=label, outcome=outcome)
+        return outcome
+
     if not isinstance(text, str) or not text.strip():
-        outcome = ScanTextOutcome(decision="refused", risk_score=None, reason="empty text")
-        _audit(g, tool="scan_text", file_name="-", outcome=outcome)
+        outcome = ScanContentOutcome(
+            decision="refused",
+            risk_score=None,
+            reason="empty text",
+            safe_to_use=False,
+        )
+        _audit(g, tool=tool_name, source_type=normalized_type, source_label=label, outcome=outcome)
         return outcome
     if len(text) > MAX_TEXT_CHARS:
-        outcome = ScanTextOutcome(decision="refused", risk_score=None, reason="text too large")
-        _audit(g, tool="scan_text", file_name="-", outcome=outcome)
+        outcome = ScanContentOutcome(
+            decision="refused",
+            risk_score=None,
+            reason="text too large",
+            safe_to_use=False,
+        )
+        _audit(g, tool=tool_name, source_type=normalized_type, source_label=label, outcome=outcome)
         return outcome
 
     cfg = default_scanner_config()
@@ -193,13 +317,105 @@ def scan_text(text: str, *, guard: McpGuard | None = None) -> ScanTextOutcome:
 
     scan = _run_with_timeout(run, g.settings.scan_timeout_sec, guard=g)
     if scan is None:
-        outcome = ScanTextOutcome(decision="failed", risk_score=None, reason="scan timed out")
-        _audit(g, tool="scan_text", file_name="-", outcome=outcome)
+        outcome = ScanContentOutcome(
+            decision="failed",
+            risk_score=None,
+            reason="scan timed out",
+            safe_to_use=False,
+        )
+        _audit(g, tool=tool_name, source_type=normalized_type, source_label=label, outcome=outcome)
         return outcome
 
     decision, score, reason = _outcome_from_scan(scan)
-    outcome = ScanTextOutcome(decision=decision, risk_score=score, reason=reason)
-    _audit(g, tool="scan_text", file_name="-", outcome=outcome)
+    if decision == "flag" and g.settings.refuse_flagged_by_default:
+        decision = "flag"
+        reason = "flagged content refused by policy"
+    safe = decision == "allow"
+    outcome = ScanContentOutcome(
+        decision=decision,
+        risk_score=score,
+        reason=reason,
+        safe_to_use=safe,
+    )
+    _audit(g, tool=tool_name, source_type=normalized_type, source_label=label, outcome=outcome)
+    return outcome
+
+
+def secure_fetch_url(url: str, *, guard: McpGuard | None = None) -> SecureFetchOutcome:
+    """Fetch a web page, extract text, scan it, return text only on allow."""
+
+    g = _require_guard(guard)
+    label = audit_url_label(url)
+    if not g.settings.url_fetch_enabled:
+        outcome = SecureFetchOutcome(
+            decision="refused",
+            risk_score=None,
+            reason="url fetch disabled in settings",
+            safe_to_use=False,
+        )
+        _audit(g, tool="secure_fetch_url", source_type="web", source_label=label, outcome=outcome)
+        return outcome
+
+    limits = UrlFetchLimits(
+        timeout_sec=g.settings.url_fetch_timeout_sec,
+        max_bytes=g.settings.url_fetch_max_bytes,
+        max_redirects=g.settings.url_fetch_max_redirects,
+    )
+    fetched = g.fetch_url_fn(str(url or "").strip(), limits)
+    if isinstance(fetched, UrlFetchRefusal):
+        outcome = SecureFetchOutcome(
+            decision="refused",
+            risk_score=None,
+            reason=fetched.reason,
+            safe_to_use=False,
+        )
+        _audit(g, tool="secure_fetch_url", source_type="web", source_label=label, outcome=outcome)
+        return outcome
+
+    assert isinstance(fetched, UrlFetchOk)
+    text = extract_visible_and_hidden_text(fetched.body, content_type=fetched.content_type)
+    if text is None or not text.strip():
+        outcome = SecureFetchOutcome(
+            decision="failed",
+            risk_score=None,
+            reason="text extraction failed",
+            safe_to_use=False,
+        )
+        _audit(g, tool="secure_fetch_url", source_type="web", source_label=label, outcome=outcome)
+        return outcome
+    if len(text) > MAX_TEXT_CHARS:
+        outcome = SecureFetchOutcome(
+            decision="refused",
+            risk_score=None,
+            reason="extracted text too large",
+            safe_to_use=False,
+        )
+        _audit(g, tool="secure_fetch_url", source_type="web", source_label=label, outcome=outcome)
+        return outcome
+
+    scanned = scan_content(
+        text,
+        source_type="web",
+        source_label=label,
+        guard=g,
+        tool_name="secure_fetch_url",
+    )
+    if not scanned.safe_to_use:
+        outcome = SecureFetchOutcome(
+            decision=scanned.decision,
+            risk_score=scanned.risk_score,
+            reason=scanned.reason,
+            safe_to_use=False,
+        )
+        return outcome
+
+    outcome = SecureFetchOutcome(
+        decision="allow",
+        risk_score=scanned.risk_score,
+        reason=scanned.reason,
+        text=_UNTRUSTED_PREFIX + text,
+        safe_to_use=True,
+    )
     return outcome
 
 
@@ -254,7 +470,8 @@ def list_approved_documents(*, guard: McpGuard | None = None) -> tuple[ApprovedF
                     _audit(
                         g,
                         tool="list_approved_documents",
-                        file_name="-",
+                        source_type="listing",
+                        source_label="-",
                         outcome=outcome,
                     )
                     return tuple(entries)
@@ -262,7 +479,8 @@ def list_approved_documents(*, guard: McpGuard | None = None) -> tuple[ApprovedF
     _audit(
         g,
         tool="list_approved_documents",
-        file_name="-",
+        source_type="listing",
+        source_label="-",
         outcome=ScanTextOutcome(decision="ok", risk_score=None, reason=f"{len(entries)} files"),
     )
     return tuple(entries)
@@ -372,18 +590,27 @@ def _text_from_bytes(data: bytes, filename: str) -> str | None:
     return text
 
 
+def _sanitize_source_label(raw: str) -> str:
+    cleaned = "".join(
+        ch for ch in str(raw or "").strip() if ch.isprintable() and ch not in "\r\n\t\x00"
+    )
+    return (cleaned[:256] if cleaned else "-")
+
+
 def _audit(
     guard: McpGuard,
     *,
     tool: str,
-    file_name: str,
-    outcome: SecureReadOutcome | ScanTextOutcome,
+    source_type: str,
+    source_label: str,
+    outcome: SecureReadOutcome | ScanTextOutcome | SecureFetchOutcome,
 ) -> None:
     try:
         append_audit_line(
             guard.audit_log_path,
             tool=tool,
-            file_name=file_name,
+            source_type=normalize_audit_source_type(source_type),
+            source_label=_sanitize_source_label(source_label),
             decision=outcome.decision,
             risk_score=outcome.risk_score,
         )

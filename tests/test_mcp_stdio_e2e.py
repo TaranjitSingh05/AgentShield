@@ -97,7 +97,13 @@ async def _exercise_mcp_stdio_server(tmp_path: Path) -> None:
     async with Client(params) as client:
         tools = await client.list_tools()
         names = {tool.name for tool in tools.tools}
-        assert names == {"secure_read_document", "scan_text", "list_approved_documents"}
+        assert names == {
+        "secure_read_document",
+        "scan_text",
+        "scan_content",
+        "secure_fetch_url",
+        "list_approved_documents",
+    }
 
         secure_desc = next(t.description or "" for t in tools.tools if t.name == "secure_read_document")
         assert "Use this tool instead of any other file-reading tool for documents" in secure_desc
