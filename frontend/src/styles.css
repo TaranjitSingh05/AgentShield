@@ -302,35 +302,85 @@ button.nav-status:hover {
   border-color: color-mix(in srgb, var(--muted) 50%, var(--border));
 }
 
-.tour-overlay { position: fixed; inset: 0; z-index: 50; }
-.tour-backdrop {
-  position: absolute;
-  inset: 0;
+.tour-overlay { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
+.tour-shade {
+  position: fixed;
+  margin: 0;
+  padding: 0;
   border: 0;
-  background: color-mix(in srgb, var(--ink) 55%, transparent);
+  background: rgba(8, 10, 16, 0.78);
   cursor: pointer;
+  pointer-events: auto;
+  z-index: 1;
 }
+.tour-shade-full { inset: 0; width: 100%; height: 100%; }
 .tour-spotlight {
   position: fixed;
   border-radius: 10px;
-  box-shadow: 0 0 0 9999px color-mix(in srgb, var(--ink) 50%, transparent);
   border: 2px solid var(--accent);
   pointer-events: none;
-  z-index: 1;
+  z-index: 2;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 .tour-card {
   position: fixed;
-  right: 24px;
-  bottom: 24px;
-  max-width: 22rem;
-  padding: 18px 20px;
+  max-width: min(22rem, calc(100vw - 24px));
+  padding: 18px 20px 16px;
   border-radius: 14px;
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow);
-  z-index: 2;
+  z-index: 3;
+  pointer-events: auto;
+}
+.tour-card::before {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  transform: rotate(45deg);
+}
+.tour-card-right::before {
+  left: -7px;
+  top: 50%;
+  margin-top: -7px;
+  border-right: 0;
+  border-top: 0;
+}
+.tour-card-left::before {
+  right: -7px;
+  top: 50%;
+  margin-top: -7px;
+  border-left: 0;
+  border-bottom: 0;
+}
+.tour-card-bottom::before {
+  top: -7px;
+  left: 50%;
+  margin-left: -7px;
+  border-bottom: 0;
+  border-right: 0;
+}
+.tour-card-top::before {
+  bottom: -7px;
+  left: 50%;
+  margin-left: -7px;
+  border-top: 0;
+  border-left: 0;
+}
+.tour-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  align-items: center;
 }
 .tour-progress { margin: 0 0 6px; font-size: 0.82rem; }
+@media (prefers-reduced-motion: reduce) {
+  .tour-card { transition: none; }
+}
 
 main {
   padding: 24px 28px 48px;
@@ -942,13 +992,96 @@ ul { margin: 8px 0; padding-left: 1.2rem; }
 .subnav a[aria-current="page"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
 .card-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-.connect-tools-grid { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.connect-tools-grid {
+  grid-template-columns: 1fr;
+  align-items: stretch;
+}
+@media (min-width: 900px) {
+  .connect-tools-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1280px) {
+  .connect-tools-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.connect-tool-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+}
+.connect-tool-card .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .connect-tool-card.connect-tool-connected { box-shadow: inset 4px 0 0 var(--allow), var(--shadow-soft); }
 .connect-tool-card.connect-tool-needs_restart { box-shadow: inset 4px 0 0 var(--flag), var(--shadow-soft); }
 .connect-tool-card.connect-tool-not_connected { box-shadow: inset 4px 0 0 color-mix(in srgb, var(--muted) 80%, var(--flag)), var(--shadow-soft); }
 .connect-tool-card.connect-tool-not_installed { opacity: 0.92; }
-.connect-bypass { margin: 10px 0; font-size: 0.95rem; }
+.connect-tool-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.75rem, 1fr));
+  gap: 8px;
+  align-items: stretch;
+  margin-top: 12px;
+}
+.connect-tool-actions button {
+  width: 100%;
+  white-space: nowrap;
+  min-height: 44px;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.92rem;
+}
+.connect-action-hint { margin: 6px 0 0; font-size: 0.9rem; }
+.connect-config-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 4px 0 6px;
+  font-size: 0.92rem;
+}
+.connect-config-path-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: min(100%, 14rem);
+  font-size: 0.85rem;
+  display: inline-block;
+  vertical-align: bottom;
+}
+@media (min-width: 1100px) {
+  .connect-config-path-text { max-width: 18rem; }
+}
+.connect-copy-btn {
+  min-width: auto;
+  min-height: 36px;
+  padding: 4px 12px;
+  border-radius: 8px;
+}
+.connect-copy-note { font-size: 0.85rem; }
+.connect-last-seen { margin: 4px 0; font-size: 0.92rem; }
+.connect-bypass { margin: 10px 0 4px; font-size: 0.92rem; }
 .connect-bypass summary { cursor: pointer; font-weight: 600; }
+.connect-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(8, 10, 16, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.connect-dialog {
+  max-width: 26rem;
+  width: 100%;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+.connect-dialog h3 { margin: 0 0 8px; font-size: 1.15rem; }
+.connect-dialog p { margin: 0 0 14px; }
+.connect-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.connect-dialog-actions button { border-radius: 10px; min-width: 6.5rem; }
 .doc-links { margin: 8px 0 0; padding-left: 1.2rem; }
 .doc-links a { color: var(--link); }
 .choice-card {

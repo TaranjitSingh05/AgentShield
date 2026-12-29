@@ -27,20 +27,99 @@ function ErrorBanner({ error }) {
   );
 }
 
+function shortenPath(fullPath, max = 48) {
+  if (!fullPath || fullPath.length <= max) return fullPath;
+  const tail = fullPath.slice(-(max - 1));
+  return `…${tail}`;
+}
+
+function ConfigPathRow({ path }) {
+  const [note, setNote] = useState("");
+  if (!path) return null;
+
+  async function onCopy() {
+    setNote("");
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("unavailable");
+      await navigator.clipboard.writeText(path);
+      setNote("Copied.");
+    } catch {
+      setNote("Copy unavailable.");
+    }
+  }
+
+  return (
+    <div className="connect-config-path">
+      <span className="muted">Config:</span>{" "}
+      <code className="connect-config-path-text" title={path}>
+        {shortenPath(path)}
+      </code>
+      <button type="button" className="secondary connect-copy-btn" onClick={onCopy}>
+        Copy
+      </button>
+      {note ? <span className="muted connect-copy-note">{note}</span> : null}
+    </div>
+  );
+}
+
+function DisconnectDialog({ open, toolName, onCancel, onConfirm, busy }) {
+  useEffect(() => {
+    if (!open) return undefined;
+    function onKey(event) {
+      if (event.key === "Escape") onCancel();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onCancel]);
+
+  if (!open) return null;
+
+  return (
+    <div className="connect-dialog-backdrop" role="presentation">
+      <div className="connect-dialog" role="alertdialog" aria-modal="true" aria-labelledby="disconnect-title">
+        <h3 id="disconnect-title">Disconnect {toolName}?</h3>
+        <p>
+          AgentShield will be removed from this app&apos;s config. A backup may be created first if the file already
+          exists.
+        </p>
+        <div className="connect-dialog-actions">
+          <button type="button" className="secondary" onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+          <button type="button" onClick={onConfirm} disabled={busy}>
+            Disconnect
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function connectHelperText(toolId) {
+  if (toolId === "claude_code") return "Installs AgentShield hooks in Claude Code settings.";
+  return "Adds the AgentShield MCP server to this app's config.";
+}
+
 function ToolConnectCard({ tool, bridge, busy, setBusy, onRefresh }) {
   const [preview, setPreview] = useState(null);
-  const [confirm, setConfirm] = useState(false);
+  const [connectConfirm, setConnectConfirm] = useState(false);
+  const [disconnectOpen, setDisconnectOpen] = useState(false);
   const [testResult, setTestResult] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [notice, setNotice] = useState("");
 
   const tone = STATUS_TONE[tool.status] || "medium";
+  const isBusy =
+    busy === tool.id ||
+    busy === `${tool.id}-disconnect` ||
+    busy === `${tool.id}-repair` ||
+    busy === `${tool.id}-test`;
 
   async function openConnect() {
     setActionError(null);
     setNotice("");
     setTestResult(null);
-    setConfirm(false);
+    setConnectConfirm(false);
     const result = await bridge.previewAiToolConnect(tool.id);
     if (!result.ok) {
       setActionError(result);
@@ -51,7 +130,7 @@ function ToolConnectCard({ tool, bridge, busy, setBusy, onRefresh }) {
   }
 
   async function applyConnect() {
-    if (!preview || !confirm) return;
+    if (!preview || !connectConfirm) return;
     setBusy(tool.id);
     setActionError(null);
     try {
@@ -66,7 +145,7 @@ function ToolConnectCard({ tool, bridge, busy, setBusy, onRefresh }) {
           : `${result.message || "Config saved."} ${result.restartHint || ""}`,
       );
       setPreview(null);
-      setConfirm(false);
+      setConnectConfirm(false);
       await onRefresh();
     } catch {
       setActionError({ message: "AgentShield could not update the config file.", fix: "Close the other app and try again." });
@@ -76,7 +155,6 @@ function ToolConnectCard({ tool, bridge, busy, setBusy, onRefresh }) {
   }
 
   async function runDisconnect() {
-    if (!confirm) return;
     setBusy(`${tool.id}-disconnect`);
     setActionError(null);
     try {
@@ -91,7 +169,7 @@ function ToolConnectCard({ tool, bridge, busy, setBusy, onRefresh }) {
           : "AgentShield was not in that config.",
       );
       setPreview(null);
-      setConfirm(false);
+      setDisconnectOpen(false);
       await onRefresh();
     } catch {
       setActionError({ message: "Disconnect could not complete.", fix: "Check file permissions and try again." });
@@ -137,10 +215,6 @@ function ToolConnectCard({ tool, bridge, busy, setBusy, onRefresh }) {
     }
   }
 
-  const connectLabel =
-    tool.id === "claude_code" ? "Connect (install hooks)" : "Connect (add MCP server)";
-  const isBusy = busy === tool.id || busy === `${tool.id}-disconnect` || busy === `${tool.id}-repair` || busy === `${tool.id}-test`;
-
   return (
     <article className={`panel connect-tool-card connect-tool-${tool.status}`}>
       <div className="card-head">
@@ -149,11 +223,11 @@ function ToolConnectCard({ tool, bridge, busy, setBusy, onRefresh }) {
           {tool.statusLabel}
         </span>
       </div>
-      <p className="muted card-note">
-        {tool.installedApp
-          ? `Config: ${tool.configPath}`
-          : "Install this app on your PC to connect AgentShield."}
-      </p>
+      {tool.installedApp ? (
+        <ConfigPathRow path={tool.configPath} />
+      ) : (
+        <p className="muted card-note">Install this app on your PC to connect AgentShield.</p>
+      )}
       {tool.parseError ? (
         <p className="banner" role="alert">
           {tool.parseError}
@@ -165,16 +239,16 @@ function ToolConnectCard({ tool, bridge, busy, setBusy, onRefresh }) {
         </p>
       ) : null}
       {tool.lastSeenAt ? (
-        <p className="muted">
-          Last seen from this tool: <time dateTime={tool.lastSeenAt}>{tool.lastSeenAt}</time>
+        <p className="muted connect-last-seen">
+          Last seen: <time dateTime={tool.lastSeenAt}>{tool.lastSeenAt}</time>
         </p>
       ) : (
-        <p className="muted">Last seen from this tool: not yet (connect, restart, then use AgentShield tools).</p>
+        <p className="muted connect-last-seen">Last seen: not yet (connect, restart, then use AgentShield tools).</p>
       )}
 
       {tool.bypass ? (
         <details className="connect-bypass">
-          <summary>Bypass risk — restrict other tools</summary>
+          <summary>Bypass risk</summary>
           <p>{tool.bypass.summary}</p>
           <ol>
             {tool.bypass.steps.map((step) => (
@@ -199,21 +273,17 @@ function ToolConnectCard({ tool, bridge, busy, setBusy, onRefresh }) {
         </details>
       ) : null}
 
-      {tool.configured && !preview ? (
-        <ConnectConfirm
-          toolId={`${tool.id}-disconnect`}
-          confirm={confirm}
-          setConfirm={setConfirm}
-          exists
-          label="I understand Disconnect will remove AgentShield from this config (backup first)."
-        />
-      ) : null}
-      <div className="actions">
+      <div className="connect-tool-actions">
         <button type="button" onClick={openConnect} disabled={!tool.installedApp || isBusy}>
-          {preview ? "Refresh preview" : connectLabel}
+          {preview ? "Refresh preview" : "Connect"}
         </button>
         {tool.configured ? (
-          <button type="button" className="secondary" onClick={runDisconnect} disabled={isBusy || !confirm}>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setDisconnectOpen(true)}
+            disabled={isBusy}
+          >
             Disconnect
           </button>
         ) : null}
@@ -226,13 +296,19 @@ function ToolConnectCard({ tool, bridge, busy, setBusy, onRefresh }) {
           Test connection
         </button>
       </div>
+      <p className="muted connect-action-hint">{connectHelperText(tool.id)}</p>
 
       {preview ? (
         <>
-          <ConnectConfirm toolId={tool.id} confirm={confirm} setConfirm={setConfirm} exists={preview.exists} />
+          <ConnectConfirm
+            toolId={tool.id}
+            confirm={connectConfirm}
+            setConfirm={setConnectConfirm}
+            exists={preview.exists}
+          />
           <PlainText value={preview.text} />
-          <div className="actions">
-            <button type="button" onClick={applyConnect} disabled={isBusy || !confirm}>
+          <div className="connect-tool-actions">
+            <button type="button" onClick={applyConnect} disabled={isBusy || !connectConfirm}>
               Apply this change
             </button>
           </div>
@@ -251,6 +327,14 @@ function ToolConnectCard({ tool, bridge, busy, setBusy, onRefresh }) {
 
       <ErrorBanner error={actionError} />
       {notice ? <p role="status">{notice}</p> : null}
+
+      <DisconnectDialog
+        open={disconnectOpen}
+        toolName={tool.name}
+        busy={busy === `${tool.id}-disconnect`}
+        onCancel={() => setDisconnectOpen(false)}
+        onConfirm={runDisconnect}
+      />
     </article>
   );
 }
