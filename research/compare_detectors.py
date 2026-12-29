@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import math
 import sys
 import time
 from collections import defaultdict
@@ -90,6 +91,10 @@ class MetricRow:
     false_positives: int
     true_negatives: int
     false_negatives: int
+    recall_ci_lower: float
+    recall_ci_upper: float
+    fpr_ci_lower: float
+    fpr_ci_upper: float
 
     def as_csv_dict(self) -> dict[str, str | int | float]:
         return {
@@ -110,12 +115,37 @@ class MetricRow:
             "false_positives": self.false_positives,
             "true_negatives": self.true_negatives,
             "false_negatives": self.false_negatives,
+            "recall_ci_lower": self.recall_ci_lower,
+            "recall_ci_upper": self.recall_ci_upper,
+            "fpr_ci_lower": self.fpr_ci_lower,
+            "fpr_ci_upper": self.fpr_ci_upper,
         }
+
+
+def wilson_ci(successes: int, trials: int, *, z: float = 1.96) -> tuple[float, float]:
+    """95% Wilson score interval for a binomial proportion (empty trials → 0, 0)."""
+    if trials <= 0:
+        return (0.0, 0.0)
+    p_hat = successes / trials
+    z2 = z * z
+    denom = 1.0 + z2 / trials
+    centre = (p_hat + z2 / (2.0 * trials)) / denom
+    radicand = (p_hat * (1.0 - p_hat) + z2 / (4.0 * trials)) / trials
+    margin = (z * math.sqrt(max(0.0, radicand))) / denom
+    return (max(0.0, centre - margin), min(1.0, centre + margin))
 
 
 def normalize_category(raw: str) -> str:
     value = (raw or "").strip().lower()
     return CATEGORY_ALIASES.get(value, value)
+
+
+def _normalize_csv_row_keys(raw: dict[str | None, str | None]) -> dict[str, str | None]:
+    out: dict[str, str | None] = {}
+    for key, value in raw.items():
+        name = (key or "").strip().rstrip("\\")
+        out[name] = value
+    return out
 
 
 def load_eval_csv(path: Path) -> list[EvalRow]:
@@ -125,19 +155,23 @@ def load_eval_csv(path: Path) -> list[EvalRow]:
     with path.open(encoding="utf-8", newline="") as f:
         reader = csv.DictReader(f)
         required = {"id", "text", "label", "category", "group"}
-        if reader.fieldnames is None or not required.issubset(set(reader.fieldnames)):
+        if reader.fieldnames is None:
+            raise ValueError(f"CSV must include {sorted(required)}: {path}")
+        normalized_headers = [((h or "").strip().rstrip("\\")) for h in reader.fieldnames]
+        if not required.issubset(set(normalized_headers)):
             raise ValueError(f"CSV must include {sorted(required)}: {path}")
         for raw in reader:
-            label = (raw.get("label") or "").strip().lower()
+            row = _normalize_csv_row_keys(raw)
+            label = (row.get("label") or "").strip().lower()
             if label not in {LABEL_BENIGN, LABEL_MALICIOUS}:
-                raise ValueError(f"Invalid label {label!r} for id={raw.get('id')!r}")
+                raise ValueError(f"Invalid label {label!r} for id={row.get('id')!r}")
             rows.append(
                 EvalRow(
-                    id=(raw.get("id") or "").strip(),
-                    text=raw.get("text") or "",
+                    id=(row.get("id") or "").strip(),
+                    text=row.get("text") or "",
                     label=label,
-                    category=normalize_category(raw.get("category") or ""),
-                    group=(raw.get("group") or "").strip(),
+                    category=normalize_category(row.get("category") or ""),
+                    group=(row.get("group") or "").strip(),
                 )
             )
     if not rows:
@@ -180,6 +214,8 @@ def compute_metrics(
     recall = tp / (tp + fn) if (tp + fn) else 0.0
     f1 = (2 * precision * recall / (precision + recall)) if (precision + recall) else 0.0
     fpr = fp / (fp + tn) if (fp + tn) else 0.0
+    recall_lo, recall_hi = wilson_ci(tp, tp + fn)
+    fpr_lo, fpr_hi = wilson_ci(fp, fp + tn)
     total = sum(times)
     mean_ms = (total / n * 1000.0) if n else 0.0
     return MetricRow(
@@ -200,6 +236,10 @@ def compute_metrics(
         false_positives=fp,
         true_negatives=tn,
         false_negatives=fn,
+        recall_ci_lower=recall_lo,
+        recall_ci_upper=recall_hi,
+        fpr_ci_lower=fpr_lo,
+        fpr_ci_upper=fpr_hi,
     )
 
 
@@ -350,13 +390,30 @@ def write_metrics_csv(path: Path, metrics: list[MetricRow]) -> None:
         "false_positives",
         "true_negatives",
         "false_negatives",
+        "recall_ci_lower",
+        "recall_ci_upper",
+        "fpr_ci_lower",
+        "fpr_ci_upper",
     ]
     with path.open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
         for row in metrics:
             payload = row.as_csv_dict()
-            for key in ("accuracy", "precision", "recall", "f1", "false_positive_rate", "total_seconds", "mean_ms_per_example"):
+            float_keys = (
+                "accuracy",
+                "precision",
+                "recall",
+                "f1",
+                "false_positive_rate",
+                "total_seconds",
+                "mean_ms_per_example",
+                "recall_ci_lower",
+                "recall_ci_upper",
+                "fpr_ci_lower",
+                "fpr_ci_upper",
+            )
+            for key in float_keys:
                 payload[key] = f"{float(payload[key]):.6f}"
             writer.writerow(payload)
 

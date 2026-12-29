@@ -13,6 +13,7 @@ from compare_detectors import (  # noqa: E402
     hybrid_prediction_from_decision,
     load_eval_csv,
     run_comparison,
+    wilson_ci,
     write_charts,
     write_errors_csv,
     write_metrics_csv,
@@ -43,6 +44,12 @@ def test_compute_metrics_accuracy_and_fpr():
     assert m.precision == 0.5
     assert m.recall == 0.5
     assert m.n == 4
+    assert m.recall_ci_lower <= m.recall <= m.recall_ci_upper
+    assert m.fpr_ci_lower <= m.false_positive_rate <= m.fpr_ci_upper
+
+
+def test_wilson_ci_empty_trials():
+    assert wilson_ci(0, 0) == (0.0, 0.0)
 
 
 def test_hybrid_fail_closed_never_allow():

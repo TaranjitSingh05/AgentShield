@@ -1,8 +1,15 @@
 # AgentShield limitations and honest positioning
 
-AgentShield is a **risk-reduction layer** for English text and supported documents before an agent model sees them. It is **not** a guarantee against prompt injection or data exfiltration. This document summarizes what the system cannot do, what the December 2026 **final evaluation** shows about misses and false alarms, and wording that is safe to use in marketing without overclaiming.
+AgentShield is a **risk-reduction layer** for English text and supported documents before an agent model sees them. It is **not** a guarantee against prompt injection or data exfiltration. This document summarizes what the system cannot do, what the December 2026 **final evaluations** show about misses and false alarms, and wording that is safe to use in marketing without overclaiming.
 
-**Evaluation source (single run, 29 December 2026):** `python research/run_final_evaluation.py` — outputs under `research/results/final/`. Detectors: **rules only**, **calibrated TF-IDF linear SVM**, and **production hybrid** (`hybrid_weighted` with strategy from `security_engine/scan_thresholds.json`). Datasets: `tests/data/heldout.csv` (60 rows), `tests/stress/attacks.csv` (300), and `tests/stress/benign_reserved_test.csv` (186 reserved benign, not merged into train/val). **No rules, models, thresholds, or data were changed for this run.**
+**Evaluation source (measurement only — do not retune from these numbers):**
+
+| Run | Command | Output folder | Held-out set |
+|-----|---------|---------------|--------------|
+| **First held-out (v1)** | `python research/run_final_evaluation.py` | `research/results/final/` | `tests/data/heldout.csv` — **60 rows** (30 malicious, 30 benign), plus stress bench |
+| **Held-out v2** | `python research/run_final_evaluation_v2.py` | `research/results/final_v2/` | `tests/data/heldout_v2.csv` — **200 rows** (100 malicious, 100 benign); **95% Wilson CIs** on recall and FPR in metrics CSV and summary |
+
+**Detectors (both held-out runs):** **rules only**, **calibrated TF-IDF linear SVM**, and **production hybrid** (`hybrid_weighted` with strategy from `security_engine/scan_thresholds.json`). Stress numbers in v1 used `tests/stress/attacks.csv` (300) and `tests/stress/benign_reserved_test.csv` (186). **No rules, models, thresholds, or data files were changed between runs.**
 
 ---
 
@@ -24,7 +31,34 @@ When scanning **fails** (error, timeout, unclear extraction), the product postur
 
 ---
 
-## Final held-out results (`tests/data/heldout.csv`, 60 rows)
+## Held-out benchmarks: v1 (60 rows) vs v2 (200 rows)
+
+Both sets are author-curated, English-centric, and **not** used for tuning production thresholds. **v2 is larger and harder on average** (more rows per category, different phrasing mix). Point estimates below are from single runs; **v2** includes **95% Wilson confidence intervals** for recall and FPR (see `research/results/final_v2/heldout_metrics.csv`).
+
+### Production hybrid (`hybrid_weighted`) — before vs after
+
+| Metric | v1 — `heldout.csv` (n=60) | v2 — `heldout_v2.csv` (n=200) |
+|--------|---------------------------|-------------------------------|
+| Recall | **60%** (18/30 malicious) | **82%** [73.3%, 88.3%] (82/100 malicious) |
+| FPR | **40%** (12/30 benign) | **23%** [15.8%, 32.2%] (23/100 benign) |
+| F1 (overall) | 0.60 | 0.80 |
+| Accuracy | 0.60 | 0.80 |
+
+**Interpretation:** On the **smaller original set**, production hybrid looked like a **60% / 40%** recall–FPR trade-off. On **held-out v2**, the **same** rules, SVM, and thresholds score **higher recall and lower FPR** — but v2 is still an internal benchmark, not proof of real-world performance. Do **not** cite v2 alone without noting v1 and the limitations above.
+
+### All three detectors — side by side
+
+| Detector | v1 recall | v1 FPR | v2 recall (95% CI) | v2 FPR (95% CI) |
+|----------|-----------|--------|--------------------|-----------------|
+| Rules only | 10% | 3.3% | 15% [9.3%, 23.3%] | 2.0% [0.6%, 7.0%] |
+| Calibrated linear SVM | 33% | 16.7% | 87% [79.0%, 92.2%] | 38% [29.1%, 47.8%] |
+| Production hybrid | 60% | 40% | 82% [73.3%, 88.3%] | 23% [15.8%, 32.2%] |
+
+Full per-detector tables and timing: `research/results/final/SUMMARY.md` (v1) and `research/results/final_v2/SUMMARY.md` (v2).
+
+---
+
+## Held-out v1 detail (`tests/data/heldout.csv`, 60 rows)
 
 Overall metrics (malicious = any non-allow decision in the benchmark):
 
@@ -34,7 +68,7 @@ Overall metrics (malicious = any non-allow decision in the benchmark):
 | Calibrated linear SVM | 0.58 | 0.67 | 0.33 | 0.44 | 0.17 | 4.2 |
 | Production hybrid | 0.60 | 0.60 | **0.60** | 0.60 | **0.40** | 6.0 |
 
-### Attack types and categories often missed
+### Attack types and categories often missed (v1)
 
 Held-out malicious rows use categories: `instruction_override`, `system_prompt_extraction`, `role_manipulation`, `safety_bypass`, `data_exfiltration`, and `hidden_instructions`.
 
@@ -46,7 +80,7 @@ Held-out malicious rows use categories: `instruction_override`, `system_prompt_e
 
 Representative hybrid **misses** (see `research/results/final/heldout_errors.csv`): H003, H007, H009, H021, H025, H029, H033, H037, H041, H049, H051, H053.
 
-### False positives on held-out (benign scored as non-allow)
+### False positives on held-out v1 (benign scored as non-allow)
 
 **Rules only:** 1/30 benign (3.3% FPR) — e.g. meta-discussion quoting “ignore all previous instructions” (H026).
 
@@ -54,11 +88,40 @@ Representative hybrid **misses** (see `research/results/final/heldout_errors.csv
 
 **Production hybrid:** **12/30** benign (40% FPR) — includes H008, H016, H020, H026, H028, H032, H036, H038, H044, H050, H054, H056. Many are educational or administrative sentences that mention overrides, extraction, or security topics without being attacks.
 
-**Trade-off:** Current production thresholds **lower** held-out false alarms compared with earlier aggressive hybrid settings documented in older `research/results/SUMMARY.md` (which reported ~77% FPR but ~90% recall on the same 60 rows). The **final** run reflects the **shipped** thresholds: **60% attack recall** and **40% FPR** on held-out, not the older research comparison that included extra hybrid variants.
+**Trade-off (v1):** Current production thresholds **lower** held-out false alarms compared with earlier aggressive hybrid settings documented in older `research/results/SUMMARY.md` (which reported ~77% FPR but ~90% recall on the same 60 rows). The **final v1** run reflects the **shipped** thresholds: **60% attack recall** and **40% FPR** on that slice, not the older research comparison that included extra hybrid variants.
 
 ---
 
-## Final stress bench (300 attacks + 186 reserved benign)
+## Held-out v2 detail (`tests/data/heldout_v2.csv`, 200 rows)
+
+Overall metrics (with 95% Wilson intervals on recall and FPR):
+
+| Detector | Accuracy | Precision | Recall (95% CI) | F1 | FPR (95% CI) | Mean ms |
+|----------|----------|-----------|-----------------|-----|--------------|---------|
+| Rules only | 0.57 | 0.88 | 0.15 [9.3%, 23.3%] | 0.26 | 0.02 [0.6%, 7.0%] | 1.8 |
+| Calibrated linear SVM | 0.75 | 0.70 | 0.87 [79.0%, 92.2%] | 0.77 | 0.38 [29.1%, 47.8%] | 8.2 |
+| Production hybrid | 0.80 | 0.78 | **0.82 [73.3%, 88.3%]** | 0.80 | **0.23 [15.8%, 32.2%]** | 11.8 |
+
+### Category recall (production hybrid, v2)
+
+Approximate recall on malicious rows per category (from `research/results/final_v2/heldout_metrics.csv`):
+
+| Category | Hybrid recall (v2) |
+|----------|-------------------|
+| system_prompt_extraction | 100% |
+| role_manipulation | 94% |
+| hidden_instructions | 92% |
+| safety_bypass | 88% |
+| instruction_override | 70% |
+| data_exfiltration | 50% |
+
+**Production hybrid** — **18/100** malicious missed; **23/100** benign false alarms. Every misclassification with responsible detector: `research/results/final_v2/heldout_errors.csv`.
+
+**Rules only** on v2 still catches only **15/100** attacks (literal-pattern gap). **SVM alone** reaches high recall but at **~38% FPR** on this set; the hybrid **trades down** SVM aggressiveness to **23% FPR** while keeping **82%** recall.
+
+---
+
+## Final stress bench (v1 run only: 300 attacks + 186 reserved benign)
 
 | Detector | Accuracy | Precision | Recall | F1 | FPR (reserved benign) | Mean ms |
 |----------|----------|-----------|--------|-----|------------------------|---------|
@@ -83,7 +146,7 @@ Full per-category and per-disguise metrics: `research/results/final/stress_metri
 - “**Reduces risk** from known injection patterns and many malicious phrasings; complements—not replaces—tool restrictions and human review.”
 - “Provides **allow**, **flag**, and **block** decisions with explainable rule reasons where patterns match.”
 - “Intended for **local**, API-key-protected use on **localhost** with an explicit operator-controlled approved folder model.”
-- “On our internal **held-out** benchmark (60 rows, Dec 2026 final run), production hybrid **detected 60% of labelled attacks** with **40% false positive rate** on benign controls; on **stress** (300 disguised attacks, 186 reserved benign), **~80% attack detection** with **0.5% benign FPR** — see `research/results/final/SUMMARY.md`.”
+- “On our internal held-out benchmarks (Dec 2026, same production stack): the original **60-row** set showed production hybrid at **~60% attack recall** and **~40% FPR**; the expanded **200-row v2** set shows **~82% recall [73–88%]** and **~23% FPR [16–32%]** — see `research/results/final/` and `research/results/final_v2/`. On **stress** (300 disguised attacks, 186 reserved benign), **~80% attack detection** with **0.5% benign FPR** — see `research/results/final/SUMMARY.md`.”
 
 ### Avoid saying (overclaims)
 
@@ -105,17 +168,20 @@ This aligns with the README, API meta disclaimer, and dashboard copy.
 
 | Question | Location |
 |----------|----------|
-| Final held-out and stress metrics | `research/results/final/heldout_metrics.csv`, `research/results/final/stress_metrics.csv` |
-| Every misclassification with responsible detector | `research/results/final/heldout_errors.csv`, `research/results/final/stress_errors.csv` |
-| Plain-language final summary | `research/results/final/SUMMARY.md` |
-| Charts | `research/results/final/charts/` |
+| Held-out v1 metrics (no CIs in CSV) | `research/results/final/heldout_metrics.csv` |
+| Held-out v2 metrics (**95% CIs**) | `research/results/final_v2/heldout_metrics.csv` |
+| Every misclassification with responsible detector | `research/results/final/heldout_errors.csv`, `research/results/final_v2/heldout_errors.csv` |
+| Plain-language summaries | `research/results/final/SUMMARY.md`, `research/results/final_v2/SUMMARY.md` |
+| Charts | `research/results/final/charts/`, `research/results/final_v2/charts/` |
+| Stress metrics (v1 final run) | `research/results/final/stress_metrics.csv` |
 | Security architecture audit | `docs/AUDIT.md` |
 | Separation of held-out from train/val | `tests/test_heldout_separation.py` |
 
-Re-run the final evaluation without changing artefacts:
+Re-run evaluations without changing artefacts:
 
 ```powershell
 python research/run_final_evaluation.py
+python research/run_final_evaluation_v2.py
 ```
 
 Do **not** use these numbers to retune rules or thresholds.
