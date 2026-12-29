@@ -10,6 +10,12 @@ import {
   cursorMcpConfigPath,
   mergeToolConfig,
 } from "./toolConfigs.js";
+import {
+  claudeCodeHooksInstalled,
+  claudeCodeSettingsPath,
+  mergeClaudeCodeHooks,
+  removeClaudeCodeHooks,
+} from "./claudeCodeHooks.js";
 import { listPendingApprovals, resolveApproval } from "./approvals.js";
 import { DEFAULT_ACTION_GUARD, mergeUserConfigActionGuard } from "./actionGuard.js";
 import { loadUserConfig, resetUserSetup, saveUserConfig } from "./userConfig.js";
@@ -162,6 +168,61 @@ export function registerDesktopIpc(ctx) {
     ok: true,
     defaults: DEFAULT_ACTION_GUARD,
   }));
+
+  ipcMain.handle("agentshield:previewClaudeCodeHooks", () => {
+    const configPath = claudeCodeSettingsPath();
+    let existing = "";
+    if (fs.existsSync(configPath)) existing = fs.readFileSync(configPath, "utf8");
+    const text = mergeClaudeCodeHooks(existing, {
+      pythonPath: ctx.pythonPath,
+      projectRoot: ctx.projectRoot,
+      guardEnv: ctx.guardEnv(),
+      platform: process.platform,
+    });
+    return {
+      configPath,
+      exists: Boolean(existing.trim()),
+      installed: claudeCodeHooksInstalled(existing),
+      text,
+    };
+  });
+
+  ipcMain.handle("agentshield:applyClaudeCodeHooks", (_event, { confirmed }) => {
+    if (!confirmed) {
+      return { ok: false, error: "Confirmation is required before changing Claude Code settings." };
+    }
+    const configPath = claudeCodeSettingsPath();
+    const hadFile = fs.existsSync(configPath);
+    let existing = "";
+    if (hadFile) existing = fs.readFileSync(configPath, "utf8");
+    const next = mergeClaudeCodeHooks(existing, {
+      pythonPath: ctx.pythonPath,
+      projectRoot: ctx.projectRoot,
+      guardEnv: ctx.guardEnv(),
+      platform: process.platform,
+    });
+    const backup = backupConfigFile(configPath);
+    writeConfigFile(configPath, next);
+    return { ok: true, configPath, backupPath: backup };
+  });
+
+  ipcMain.handle("agentshield:removeClaudeCodeHooks", (_event, { confirmed }) => {
+    if (!confirmed) {
+      return { ok: false, error: "Confirmation is required before changing Claude Code settings." };
+    }
+    const configPath = claudeCodeSettingsPath();
+    if (!fs.existsSync(configPath)) {
+      return { ok: true, configPath, backupPath: null, removed: false };
+    }
+    const existing = fs.readFileSync(configPath, "utf8");
+    if (!claudeCodeHooksInstalled(existing)) {
+      return { ok: true, configPath, backupPath: null, removed: false };
+    }
+    const next = removeClaudeCodeHooks(existing);
+    const backup = backupConfigFile(configPath);
+    writeConfigFile(configPath, next);
+    return { ok: true, configPath, backupPath: backup, removed: true };
+  });
 
   ipcMain.handle("agentshield:runSelfTest", async () => {
     try {

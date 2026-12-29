@@ -14,6 +14,7 @@ It **reduces risk** from known injection patterns and many malicious phrasings. 
 - Restrict MCP reads to **folders you approve** (no symlink/junction follow, no `..` traversal).
 - Scan **non-file content** through MCP: **`scan_content`** (web excerpts, tool output, email bodies) and optional **`secure_fetch_url`** (public http(s) pages only — **off by default**, enable in Settings).
 - Connect **Cursor** or **Claude Desktop** from the desktop app (one-click MCP config).
+- **Claude Code hooks** (optional): install `PreToolUse` / `PostToolUse` hooks from **Connect AI tools** so native `Read` / `WebFetch` calls are scanned before Claude runs them, with session taint for destructive/outbound tools. See [Claude Code enforcement](#claude-code-enforcement-honest-scope) below.
 - Run **offline** after install. Scanning does not upload documents to AgentShield servers (there are none).
 
 Live detection in the **released Windows app** is **rules + calibrated TF-IDF SVM** (weighted hybrid). **DistilBERT is a research experiment** in the repository (`research/compare_detectors.py`); it is **not** part of the 0.1.0 installer and **does not** run in production scans.
@@ -68,6 +69,42 @@ Open **Connect your AI tools** in the desktop app (this page does nothing useful
 5. Restart Cursor or Claude Desktop, then run **MCP guard probe** in AgentShield.
 
 Manual JSON (development from source) is in the [MCP section](#mcp-guard-from-source) below.
+
+### Claude Code enforcement (honest scope)
+
+Official hook reference: [Claude Code hooks](https://code.claude.com/docs/en/hooks) (March 2026 docs).
+
+**What installation does**
+
+- Adds command hooks to **`~/.claude/settings.json`** that run `python -m agentshield_cli hook` on:
+  - **`PreToolUse`**: `Read`, `WebFetch`, `WebSearch`, `Bash`, `Write`, `Edit`
+  - **`PostToolUse`**: `Read`, `WebFetch`
+- Hooks use **`onFailure: "block"`** so a crashed, timed-out, or non-zero hook **does not** let the tool proceed (fail closed).
+- **`PreToolUse`** decisions use `hookSpecificOutput.permissionDecision` of `deny` or `ask` (see Anthropic docs).
+- **`Read`**: scans bytes from **approved folders only** (same rules as MCP). **Block**, **flag** (when flags are refused), **failed**, and **refused** scans → **deny**.
+- **`WebFetch`**: AgentShield fetches and scans the URL inside the hook (SSRF-hardened fetcher). Unsafe content → **deny**.
+- **`PostToolUse`**: records session **taint** after reads/fetches so later **Bash / Write / Edit** (and outbound-class actions) can be **denied** or **escalated to `ask`** per your action-guard policy in Settings.
+- The desktop app shows the **exact JSON** first, backs up the settings file, and asks for confirmation. **Uninstall** removes only AgentShield hook entries.
+
+**What is not enforced**
+
+| Gap | Why it matters |
+|-----|----------------|
+| **`@` file mentions** | Claude Code injects `@` paths **without** calling `Read`, so **no `PreToolUse` hook** runs unless you block paths or set `CLAUDE_CODE_DISABLE_FILE_MENTIONS=1` (v2.1.299+). |
+| **Skill / injected shell** | Injected skill commands use **`PreSkillShellCommand`**, not the same matchers; configure separately if needed. |
+| **Other tools** | `Grep`, `Glob`, MCP tools, terminals outside matchers, plugins, etc. are **not** covered unless you extend hooks. |
+| **`PostToolUse` rewriting** | Hooks run **after** a successful tool; only **`PreToolUse`** can stop `Read`/`WebFetch` before execution. |
+| **Guarantee** | Detection remains probabilistic; hooks add a **checkpoint**, not proof of safety. |
+
+**Command-line tool (from source)**
+
+```powershell
+python agentshield.py --help
+python agentshield.py scan path\to\file.txt
+python agentshield.py scan-text "paste here"
+python agentshield.py check-action --type run_command --target "git status" --session-id <id>
+python -m agentshield_cli hook   # Claude Code hook entrypoint (JSON on stdin)
+```
 
 ## Screenshots
 
@@ -185,6 +222,7 @@ Cursor example (`%USERPROFILE%\.cursor\mcp.json`):
 | `frontend/` | React dashboard |
 | `desktop/` | Electron shell |
 | `mcp_server/` | Stdio MCP guard |
+| `agentshield_cli/` | CLI + Claude Code hook handler |
 | `research/` | Benchmarks (not the live API) |
 | `site/` | Static landing page |
 | `tests/` | Automated tests |

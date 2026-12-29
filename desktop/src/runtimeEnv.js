@@ -18,5 +18,6 @@ export function buildGuardEnv({ baseEnv, userConfig, userData }) {
     AGENTSHIELD_ACTION_GUARD_POLICY_FILE: policyFilePath(userData),
     AGENTSHIELD_ACTION_APPROVALS_FILE: approvalsFilePath(userData),
     AGENTSHIELD_ACTION_DENYLIST_FILE: denylistFilePath(userData),
+    AGENTSHIELD_HOOK_STATE_DIR: path.join(userData, "hook_state"),
   };
 }

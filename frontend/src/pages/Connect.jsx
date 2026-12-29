@@ -14,6 +14,9 @@ export function Connect() {
   const [error, setError] = useState("");
   const [testResult, setTestResult] = useState(null);
   const [busy, setBusy] = useState("");
+  const [hookPreview, setHookPreview] = useState(null);
+  const [hookConfirm, setHookConfirm] = useState(false);
+  const [hookMessage, setHookMessage] = useState("");
 
   if (!bridge) {
     return (
@@ -89,6 +92,64 @@ export function Connect() {
     }
   }
 
+  async function loadHookPreview() {
+    setError("");
+    setHookMessage("");
+    setHookConfirm(false);
+    const result = await bridge.previewClaudeCodeHooks();
+    setHookPreview(result);
+  }
+
+  async function installClaudeCodeHooks() {
+    setBusy("hooks-install");
+    setError("");
+    setHookMessage("");
+    try {
+      const result = await bridge.applyClaudeCodeHooks({ confirmed: true });
+      if (!result.ok) {
+        setError(result.error || "Claude Code settings were not updated.");
+        return;
+      }
+      setHookMessage(
+        result.backupPath
+          ? `Updated ${result.configPath}. Backup: ${result.backupPath}`
+          : `Updated ${result.configPath}.`,
+      );
+      setHookConfirm(false);
+      await loadHookPreview();
+    } catch {
+      setError("Claude Code settings were not updated.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function uninstallClaudeCodeHooks() {
+    setBusy("hooks-remove");
+    setError("");
+    setHookMessage("");
+    try {
+      const result = await bridge.removeClaudeCodeHooks({ confirmed: true });
+      if (!result.ok) {
+        setError(result.error || "Claude Code settings were not updated.");
+        return;
+      }
+      setHookMessage(
+        result.removed
+          ? result.backupPath
+            ? `Removed AgentShield hooks. Backup: ${result.backupPath}`
+            : "Removed AgentShield hooks."
+          : "No AgentShield hooks were present.",
+      );
+      setHookConfirm(false);
+      await loadHookPreview();
+    } catch {
+      setError("Claude Code settings were not updated.");
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function runMcpProbe() {
     setBusy("mcp");
     setTestResult(null);
@@ -118,6 +179,65 @@ export function Connect() {
       <p className="banner" role="note">
         {WARNING}
       </p>
+      <section className="panel">
+        <h2>Claude Code hooks (enforced reads + taint)</h2>
+        <p className="muted">
+          Registers <code>PreToolUse</code> and <code>PostToolUse</code> hooks in{" "}
+          <code>~/.claude/settings.json</code> that call <code>agentshield hook</code>. Read and WebFetch are
+          scanned before Claude runs them; block, flag (when flags are refused), and scan failures deny the
+          tool. Bash, Write, and Edit are gated when the session is tainted. Hooks set{" "}
+          <code>onFailure: block</code> so timeouts fail closed.
+        </p>
+        <p className="muted">
+          This does <strong>not</strong> stop <code>@</code> file mentions, skill shell injection, or tools
+          you allow outside these matchers. Restrict other tools and paths in Claude Code as well.
+        </p>
+        <div className="actions">
+          <button type="button" className="secondary" onClick={loadHookPreview} disabled={Boolean(busy)}>
+            Preview Claude Code hook change
+          </button>
+          {hookPreview?.installed ? (
+            <button
+              type="button"
+              className="secondary"
+              onClick={uninstallClaudeCodeHooks}
+              disabled={Boolean(busy) || !hookConfirm}
+            >
+              {busy === "hooks-remove" ? "Removing…" : "Uninstall hooks"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={installClaudeCodeHooks}
+              disabled={Boolean(busy) || !hookPreview || !hookConfirm}
+            >
+              {busy === "hooks-install" ? "Installing…" : "Install hooks"}
+            </button>
+          )}
+        </div>
+        {hookPreview ? (
+          <>
+            <p className="muted">
+              File: {hookPreview.configPath}
+              {hookPreview.installed ? " (AgentShield hooks already present)" : ""}
+            </p>
+            <div className="confirm-row">
+              <input
+                id="confirm-hooks"
+                type="checkbox"
+                checked={hookConfirm}
+                onChange={(event) => setHookConfirm(event.target.checked)}
+              />
+              <label htmlFor="confirm-hooks">
+                I reviewed the JSON below. Install or uninstall may create a{" "}
+                <code>.agentshield-backup-…</code> copy first.
+              </label>
+            </div>
+            <PlainText value={hookPreview.text} />
+          </>
+        ) : null}
+        {hookMessage ? <p role="status">{hookMessage}</p> : null}
+      </section>
       <section className="panel">
         <h2>What the plug can do</h2>
         <ul>

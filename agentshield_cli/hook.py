@@ -1,0 +1,223 @@
+"""Claude Code PreToolUse / PostToolUse hook handler (fail closed)."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from typing import Any, Mapping
+
+from agentshield_cli.action_gate import check_action_gate
+from agentshield_cli.claude_output import (
+    post_tool_additional_context,
+    post_tool_allow,
+    pre_tool_allow,
+    pre_tool_ask,
+    pre_tool_deny,
+    print_stdout,
+)
+from agentshield_cli.session_store import load_session, pop_pending_exposure, save_session, stash_pending_exposure
+from mcp_server.tools import create_guard, scan_text as mcp_scan_text, secure_fetch_url, secure_read_document
+from mcp_server.url_fetch import audit_url_label
+
+
+_READ_TOOLS = frozenset({"Read"})
+_FETCH_TOOLS = frozenset({"WebFetch", "WebSearch"})
+_ACTION_TOOLS = frozenset({"Bash", "Write", "Edit"})
+
+
+def run_hook_from_stdin(
+    *,
+    environ: Mapping[str, str] | None = None,
+) -> int:
+    """Read hook JSON from stdin; print Claude Code hook JSON to stdout."""
+
+    env = dict(os.environ if environ is None else environ)
+    try:
+        raw_input = sys.stdin.read()
+    except OSError:
+        print_stdout(pre_tool_deny("AgentShield hook could not read stdin"))
+        return 0
+
+    try:
+        payload = json.loads(raw_input) if raw_input.strip() else {}
+    except json.JSONDecodeError:
+        print_stdout(pre_tool_deny("AgentShield hook received malformed JSON"))
+        return 0
+
+    if not isinstance(payload, dict):
+        print_stdout(pre_tool_deny("AgentShield hook expected a JSON object"))
+        return 0
+
+    event = str(payload.get("hook_event_name") or "").strip()
+    if event == "PreToolUse":
+        print_stdout(handle_pre_tool_use(payload, environ=env))
+        return 0
+    if event == "PostToolUse":
+        print_stdout(handle_post_tool_use(payload, environ=env))
+        return 0
+
+    print_stdout("{}")
+    return 0
+
+
+def handle_pre_tool_use(payload: dict[str, Any], *, environ: dict[str, str]) -> str:
+    tool_name = str(payload.get("tool_name") or "").strip()
+    tool_input = payload.get("tool_input")
+    if not isinstance(tool_input, dict):
+        tool_input = {}
+    session_id = str(payload.get("session_id") or "unknown")
+    tool_use_id = str(payload.get("tool_use_id") or "")
+
+    session = load_session(session_id, environ=environ)
+    guard = create_guard(environ=environ, session_id=session_id)
+
+    if tool_name in _ACTION_TOOLS:
+        gate = _gate_for_tool(tool_name, tool_input, tainted=session.tainted, environ=environ)
+        if gate.decision == "deny":
+            return pre_tool_deny(gate.reason)
+        if gate.decision == "ask":
+            return pre_tool_ask(gate.reason)
+
+    if tool_name in _READ_TOOLS:
+        path = str(tool_input.get("file_path") or "").strip()
+        if not path:
+            return pre_tool_deny("Read tool missing file_path")
+        outcome = secure_read_document(path, guard=guard)
+        _record_pending(session_id, tool_use_id, outcome.decision, "file", path, outcome.reason, environ)
+        if outcome.decision != "allow":
+            return pre_tool_deny(_deny_reason("file read", outcome.decision, outcome.reason))
+        return pre_tool_allow()
+
+    if tool_name in _FETCH_TOOLS:
+        if tool_name == "WebSearch":
+            gate = check_action_gate(
+                "upload_or_post_data",
+                str(tool_input.get("query") or "web-search"),
+                tainted=session.tainted,
+                environ=environ,
+            )
+            if gate.decision == "deny":
+                return pre_tool_deny(gate.reason)
+            if gate.decision == "ask":
+                return pre_tool_ask(gate.reason)
+            return pre_tool_allow()
+
+        url = str(tool_input.get("url") or "").strip()
+        if not url:
+            return pre_tool_deny("WebFetch missing url")
+
+        gate = check_action_gate("upload_or_post_data", url, tainted=session.tainted, environ=environ)
+        if gate.decision == "deny":
+            return pre_tool_deny(gate.reason)
+        if gate.decision == "ask":
+            return pre_tool_ask(gate.reason)
+
+        fetch_env = {**environ, "AGENTSHIELD_MCP_URL_FETCH_ENABLED": "1"}
+        fetch_guard = create_guard(environ=fetch_env, session_id=session_id)
+        outcome = secure_fetch_url(url, guard=fetch_guard)
+        label = audit_url_label(url)
+        _record_pending(session_id, tool_use_id, outcome.decision, "web", label, outcome.reason, environ)
+        if not outcome.safe_to_use:
+            return pre_tool_deny(_deny_reason("web fetch", outcome.decision, outcome.reason))
+        return pre_tool_allow()
+
+    return pre_tool_allow()
+
+
+def handle_post_tool_use(payload: dict[str, Any], *, environ: dict[str, str]) -> str:
+    tool_name = str(payload.get("tool_name") or "").strip()
+    session_id = str(payload.get("session_id") or "unknown")
+    tool_use_id = str(payload.get("tool_use_id") or "")
+
+    if tool_name not in _READ_TOOLS | _FETCH_TOOLS:
+        return post_tool_allow()
+
+    pending = pop_pending_exposure(session_id, tool_use_id, environ=environ)
+    if not pending:
+        return post_tool_allow()
+
+    session = load_session(session_id, environ=environ)
+    content_delivered = tool_name in _READ_TOOLS or tool_name == "WebFetch"
+    changed = session.record_exposure(
+        decision=str(pending.get("decision") or ""),
+        source_type=str(pending.get("source_type") or "text"),
+        source_label=str(pending.get("source_label") or "-"),
+        reason=str(pending.get("reason") or ""),
+        content_delivered=content_delivered,
+    )
+    save_session(session, environ=environ)
+
+    if changed or session.tainted:
+        summary = "; ".join(session.taint_summaries()[:3])
+        return post_tool_additional_context(
+            "AgentShield: this session is marked tainted after risky or untrusted content. "
+            f"Recent exposure: {summary}"
+        )
+    return post_tool_allow()
+
+
+def _record_pending(
+    session_id: str,
+    tool_use_id: str,
+    decision: str,
+    source_type: str,
+    label: str,
+    reason: str,
+    environ: dict[str, str],
+) -> None:
+    if not tool_use_id:
+        return
+    stash_pending_exposure(
+        session_id,
+        tool_use_id,
+        decision=decision,
+        source_type=source_type,
+        source_label=label,
+        reason=reason,
+        environ=environ,
+    )
+
+
+def _deny_reason(kind: str, decision: str, reason: str) -> str:
+    base = f"AgentShield blocked this {kind}: {decision}"
+    detail = str(reason or "").strip()
+    if detail:
+        return f"{base} ({detail})"
+    return base
+
+
+def _gate_for_tool(
+    tool_name: str,
+    tool_input: dict[str, Any],
+    *,
+    tainted: bool,
+    environ: dict[str, str],
+):
+    if tool_name == "Bash":
+        command = str(tool_input.get("command") or "").strip()
+        return check_action_gate("run_command", command[:512] or "-", tainted=tainted, environ=environ)
+    path = str(tool_input.get("file_path") or "").strip() or "-"
+    return check_action_gate("delete_or_modify_files", path, tainted=tainted, environ=environ)
+
+
+def scan_file_cli(path: str, *, environ: dict[str, str] | None = None) -> dict[str, Any]:
+    guard = create_guard(environ=dict(os.environ if environ is None else environ))
+    outcome = secure_read_document(path, guard=guard)
+    return {
+        "decision": outcome.decision,
+        "risk_score": outcome.risk_score,
+        "reason": outcome.reason,
+        "text_delivered": bool(outcome.text),
+    }
+
+
+def scan_text_cli(text: str, *, environ: dict[str, str] | None = None) -> dict[str, Any]:
+    guard = create_guard(environ=dict(os.environ if environ is None else environ))
+    outcome = mcp_scan_text(text, guard=guard)
+    return {
+        "decision": outcome.decision,
+        "risk_score": outcome.risk_score,
+        "reason": outcome.reason,
+        "safe_to_use": outcome.safe_to_use,
+    }
